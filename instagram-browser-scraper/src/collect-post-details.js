@@ -9,7 +9,10 @@ if (postUrls.length === 0) throw new Error('postUrls must contain at least one I
 if (postUrls.length > 150) throw new Error('At most 150 post URLs can be processed in one local run');
 if (!sessionId) throw new Error('INSTAGRAM_SESSION_ID is not configured');
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+});
 try {
     const context = await browser.newContext();
     await context.addCookies([{

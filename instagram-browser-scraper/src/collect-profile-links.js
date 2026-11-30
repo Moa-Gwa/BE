@@ -9,7 +9,10 @@ const sessionId = process.env.INSTAGRAM_SESSION_ID?.trim();
 if (accounts.length === 0) throw new Error('accounts must contain public Instagram profiles');
 if (!sessionId) throw new Error('INSTAGRAM_SESSION_ID is not configured');
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+});
 try {
     // Instagram's profile feed is rendered consistently with Playwright's
     // native Chromium fingerprint. Overriding the browser identity caused

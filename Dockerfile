@@ -12,12 +12,28 @@ COPY src src
 RUN ./mvnw -q -B package -DskipTests \
  && java -Djarmode=layertools -jar target/moagwa-be-*.jar extract --destination target/layers
 
-# 2단계: 실행. JRE와 앱만 담아 이미지를 작게 유지
-FROM eclipse-temurin:17-jre
+# 2단계: 실행. 로그인된 로컬 Chromium으로 Instagram 공지를 수집할 수 있도록
+# Node.js 20과 Playwright Chromium을 함께 포함한다.
+FROM node:20-bookworm-slim
 WORKDIR /app
 
-RUN groupadd --system app && useradd --system --gid app app \
+# Debian Chromium 경로를 수집기에서 명시적으로 사용한다.
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openjdk-17-jre-headless chromium \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system app && useradd --system --gid app app \
  && mkdir uploads && chown app:app uploads
+
+# 패키지 정의를 먼저 복사해 Node/Chromium 레이어를 캐시한다. Playwright의
+# 전용 브라우저 다운로드 서버 대신 Debian Chromium을 사용해 빌드 경로를 단순화한다.
+COPY instagram-browser-scraper/package.json instagram-browser-scraper/package-lock.json ./instagram-browser-scraper/
+RUN cd instagram-browser-scraper \
+ && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --omit=dev \
+ && chown -R app:app /app/instagram-browser-scraper
+
+COPY instagram-browser-scraper/src ./instagram-browser-scraper/src
 
 # 자주 바뀌지 않는 레이어부터 복사해야 배포 때 바뀐 앱 레이어만 다시 받음
 COPY --from=build /app/target/layers/dependencies/ ./
