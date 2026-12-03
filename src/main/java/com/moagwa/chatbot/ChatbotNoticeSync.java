@@ -2,6 +2,7 @@ package com.moagwa.chatbot;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.moagwa.crawler.CrawledNoticeCreatedEvent;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
@@ -18,6 +19,8 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -70,6 +73,16 @@ class ChatbotNoticeSync {
 
     @Scheduled(fixedDelayString = "${moagwa.chatbot.notice-sync-interval:PT30S}", initialDelayString = "PT30S")
     void tick() {
+        syncNow();
+    }
+
+    /** Send immediately after a crawler transaction commits; the periodic run remains the recovery path. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void onCrawled(CrawledNoticeCreatedEvent ignored) {
+        syncNow();
+    }
+
+    synchronized void syncNow() {
         if (!enabled) {
             return;
         }
