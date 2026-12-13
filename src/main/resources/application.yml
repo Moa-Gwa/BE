@@ -55,6 +55,24 @@ moagwa:
     # 토스페이먼츠 결제위젯 시크릿 키(test_gsk_/live_gsk_). 서버 전용, 비어 있으면 결제 기능 비활성화
     secret-key: ${TOSS_SECRET_KEY:}
     base-url: https://api.tosspayments.com
+  portal:
+    # 포털 계정 암호화 키(Base64 32바이트 또는 hex 64자). 비어 있으면 포털 연동 기능이 꺼진다(키 없이 임시 키를 쓰지 않음)
+    encryption-key: ${PORTAL_ENCRYPTION_KEY:}
+    # 통합인증 로그인 화면과 폼 전송 주소. 주소 변경 시 환경변수로 대체
+    login-url: ${PORTAL_LOGIN_URL:https://uportal.catholic.ac.kr/sso/jsp/sso/ip/login_form.jsp}
+    login-action-url: ${PORTAL_LOGIN_ACTION_URL:https://uportal.catholic.ac.kr/sso/processAuthnResponse.do}
+    # 로그인 뒤 성적 화면(금학기 성적조회(성심))과 성적 목록 JSON. 주소 변경 시 환경변수로 대체
+    grades-url: ${PORTAL_GRADES_URL:https://uportal.catholic.ac.kr/stw/scsr/ssco/sscoSemesterGradesInq.do}
+    grades-json-url: ${PORTAL_GRADES_JSON_URL:https://uportal.catholic.ac.kr/stw/scsr/ssco/findSninLectureScore.json}
+    # 성적 조회 쿼리. 화면 조건 이름이 다른 경우 대체(예: yy={year}&smt={term})
+    grades-query: "${PORTAL_GRADES_QUERY:yy={year}&smt={term}}"
+    # 성적 확인 주기와 한 번에 확인할 학생 수(포털 부담·계정 잠금을 줄이려고 나눠 확인)
+    check-interval: ${PORTAL_CHECK_INTERVAL:PT1H}
+    initial-delay: ${PORTAL_INITIAL_DELAY:PT2M}
+    batch-size: ${PORTAL_BATCH_SIZE:20}
+    # 포털 요청 타임아웃. 로그인 화면 지연 시 요청 스레드 점유 최소화를 위한 짧은 값
+    connect-timeout: ${PORTAL_CONNECT_TIMEOUT:PT5S}
+    request-timeout: ${PORTAL_REQUEST_TIMEOUT:PT30S}
   # 서비스 운영자로 로그인시킬 관리자 아이디(쉼표 구분). 크롤링 공지 날짜 교정 검토 등 운영자 전용 기능 접근
   operator-login-ids: ${OPERATOR_LOGIN_IDS:}
   gemini:

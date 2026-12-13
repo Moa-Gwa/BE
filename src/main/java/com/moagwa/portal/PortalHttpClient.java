@@ -1,0 +1,125 @@
+package com.moagwa.portal;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+import java.util.StringJoiner;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * 포털에 보내는 HTTP 요청. 브라우저처럼 쿠키를 들고 리다이렉트를 따라가야 SSO 로그인이 끝나고 성적 화면까지
+ * 들어갈 수 있어서, java.net.http.HttpClient를 얇게 감싸 쿠키 저장소와 수동 리다이렉트를 붙였다.
+ *
+ * <p>요청 본문·비밀번호는 로그에 남기지 않는다.
+ */
+@Component
+public class PortalHttpClient {
+
+    /** 최종 응답. url은 리다이렉트를 모두 따라간 뒤의 주소(실패 판별에 씀) */
+    public record Page(int status, String url, String body) {
+
+        public boolean ok() {
+            return status >= 200 && status < 400;
+        }
+    }
+
+    private static final int MAX_REDIRECTS = 6;
+    private static final String USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
+
+    private final HttpClient http;
+    private final Duration requestTimeout;
+
+    PortalHttpClient(@Value("${moagwa.portal.connect-timeout:PT5S}") Duration connectTimeout,
+                    @Value("${moagwa.portal.request-timeout:PT30S}") Duration requestTimeout) {
+        this.http = HttpClient.newBuilder()
+                .connectTimeout(connectTimeout)
+                // 쿠키를 주소마다 직접 모아야 해서 자동 리다이렉트를 끄고 아래에서 한 단계씩 따라간다
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        this.requestTimeout = requestTimeout;
+    }
+
+    public static String userAgent() {
+        return USER_AGENT;
+    }
+
+    public Page get(String url, PortalCookieJar jar) {
+        return follow(URI.create(url), "GET", null, jar);
+    }
+
+    /** application/x-www-form-urlencoded POST. 로그인 폼 전송에 씀 */
+    public Page postForm(String url, Map<String, String> fields, PortalCookieJar jar) {
+        StringJoiner body = new StringJoiner("&");
+        fields.forEach((name, value) -> body.add(encode(name) + "=" + encode(value == null ? "" : value)));
+        return follow(URI.create(url), "POST", body.toString(), jar);
+    }
+
+    private Page follow(URI start, String method, String formBody, PortalCookieJar jar) {
+        URI uri = start;
+        String currentMethod = method;
+        String currentBody = formBody;
+        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
+                    .timeout(requestTimeout)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept-Language", "ko-KR,ko;q=0.9")
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+            String cookieHeader = jar.header(uri);
+            if (cookieHeader != null) {
+                builder.header("Cookie", cookieHeader);
+            }
+            if ("POST".equals(currentMethod)) {
+                builder.header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                        .POST(HttpRequest.BodyPublishers.ofString(currentBody, StandardCharsets.UTF_8));
+            } else {
+                builder.GET();
+            }
+
+            HttpResponse<String> response;
+            try {
+                response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new PortalUnreachableException("포털 요청이 중단되었습니다.", e);
+            } catch (IOException e) {
+                throw new PortalUnreachableException("포털에 연결하지 못했습니다.", e);
+            }
+            jar.store(uri, response.headers().allValues("set-cookie"));
+
+            int status = response.statusCode();
+            String location = response.headers().firstValue("location").orElse(null);
+            if (status >= 300 && status < 400 && location != null && !location.isBlank()) {
+                // 302/303은 브라우저가 GET으로 바꿔 요청한다. 307/308은 원래 메서드를 유지
+                if (status == 301 || status == 302 || status == 303) {
+                    currentMethod = "GET";
+                    currentBody = null;
+                }
+                URI next;
+                try {
+                    next = uri.resolve(location.trim());
+                } catch (IllegalArgumentException e) {
+                    throw new PortalUnreachableException("포털이 알 수 없는 주소로 넘겼습니다.", e);
+                }
+                if (!"https".equalsIgnoreCase(next.getScheme()) && !"http".equalsIgnoreCase(next.getScheme())) {
+                    throw new PortalUnreachableException("포털이 http(s)가 아닌 주소로 넘겼습니다.");
+                }
+                uri = next;
+                continue;
+            }
+            return new Page(status, uri.toString(), response.body() == null ? "" : response.body());
+        }
+        throw new PortalUnreachableException("포털 리다이렉트가 너무 많습니다.");
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+}
