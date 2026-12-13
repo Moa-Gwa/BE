@@ -9,6 +9,6 @@
 .local-pg
 target
 uploads
-instagram-browser-scraper
+instagram-browser-scraper/node_modules
 scripts
 docker-compose.yml
