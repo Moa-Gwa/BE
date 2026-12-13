@@ -1,0 +1,192 @@
+package com.moagwa.portal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 포털 로그인 요청 흐름을 로컬 HTTP 서버로 재현해 검증한다. 실제 학교 서버에 로그인을 시도하지 않는다.
+ * 응답 모양은 통합인증 로그인 화면(login_form.jsp)의 폼과 실패 시 되돌아오는 화면을 그대로 줄인 것이다.
+ */
+class CatholicPortalClientTest {
+
+    /** 로그인 화면: 같은 이름의 form이 둘 있고 hidden 값과 비밀번호 칸이 있다(실제 화면과 같은 모양) */
+    private static final String LOGIN_FORM = """
+            <!DOCTYPE html>
+            <html lang="ko"><head><title>가톨릭 대학교 통합인증</title></head>
+            <body>
+            <form name="IdentityProviderForm" action="/sso/processAuthnResponse.do" method="post" autocomplete="off">
+            <form name="IdentityProviderForm" id='IdentityProviderForm' action="/sso/processAuthnResponse.do"
+                  method="post" autocomplete="off">
+              <input type="text" id="userId" name="userId" placeholder="사용자 ID를 입력해주세요">
+              <input type="password" id="password" name="password" onKeydown="enterkey()">
+              <input type="hidden" name="samlRequest" value="">
+              <input type="hidden" name="relayState" value="https://uportal.catholic.ac.kr">
+              <input type="hidden" name="token" value="tok-1">
+              <input type="hidden" name="returnPage" value="https://uportal.catholic.ac.kr/portal/login/login.ajax">
+              <input type="hidden" id="mobileAgentType" name="mobileAgentType" value="">
+              <input type="hidden" id="userAgent" name="userAgent" value="">
+              <input type="hidden" id="userAgentIp" name="userAgentIp" value="">
+            </form>
+            </body></html>
+            """;
+
+    private HttpServer server;
+    private String baseUrl;
+    private final Map<String, String> receivedForm = new LinkedHashMap<>();
+    private final Map<String, String> cookieHeaders = new LinkedHashMap<>();
+    private volatile String mode = "success";
+    private volatile String loginPage = LOGIN_FORM;
+
+    @BeforeEach
+    void start() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/sso/jsp/sso/ip/login_form.jsp", exchange -> {
+            cookieHeaders.put("loginForm", cookieHeader(exchange));
+            respond(exchange, 200, loginPage,
+                    Map.of("Set-Cookie", "SESSION_SSO=abc123; Domain=127.0.0.1; Path=/sso; HttpOnly"));
+        });
+        server.createContext("/sso/processAuthnResponse.do", exchange -> {
+            cookieHeaders.put("loginPost", cookieHeader(exchange));
+            parseForm(exchange.getRequestBody().readAllBytes(), receivedForm);
+            switch (mode) {
+                case "failure" -> respond(exchange, 200, LOGIN_FORM, Map.of());
+                case "locked" -> respond(exchange, 302, "",
+                        Map.of("Location", "/sso/jsp/sso/ip/login_form.jsp?loginFailCntOver=5"));
+                default -> respond(exchange, 302, "",
+                        Map.of("Location", "/portal/main.jsp",
+                                "Set-Cookie", "JSESSIONID=main-session; Path=/; HttpOnly"));
+            }
+        });
+        server.createContext("/portal/main.jsp", exchange -> {
+            cookieHeaders.put("main", cookieHeader(exchange));
+            respond(exchange, 200, "<html><body><h1>트리니티</h1><p>학사정보</p></body></html>", Map.of());
+        });
+        server.start();
+        baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    @AfterEach
+    void stop() {
+        server.stop(0);
+    }
+
+    private CatholicPortalClient client() {
+        PortalHttpClient http = new PortalHttpClient(Duration.ofSeconds(2), Duration.ofSeconds(2));
+        return new CatholicPortalClient(http, baseUrl + "/sso/jsp/sso/ip/login_form.jsp",
+                baseUrl + "/sso/processAuthnResponse.do");
+    }
+
+    @Test
+    void 로그인하면_세션쿠키를_들고_화면을_읽는다() {
+        PortalSession session = client().login("20211234", "pw-1234");
+
+        assertThat(session.cookies().isEmpty()).isFalse();
+        // 화면이 준 hidden 값을 그대로 되돌려 보내야 서버가 로그인 요청으로 받아 준다
+        assertThat(receivedForm).containsEntry("userId", "20211234")
+                .containsEntry("password", "pw-1234")
+                .containsEntry("token", "tok-1")
+                .containsEntry("relayState", "https://uportal.catholic.ac.kr");
+        // SESSION_SSO는 Path=/sso라 다른 경로에는 붙지 않고, 로그인 뒤 받은 JSESSIONID는 붙는다
+        assertThat(cookieHeaders.get("loginPost")).contains("SESSION_SSO=abc123");
+        assertThat(cookieHeaders.get("main")).contains("JSESSIONID=main-session").doesNotContain("SESSION_SSO");
+    }
+
+    @Test
+    void 비밀번호가_틀리면_인증실패로_구분한다() {
+        mode = "failure";
+
+        assertThatThrownBy(() -> client().login("20211234", "wrong"))
+                .isInstanceOfSatisfying(PortalAuthException.class,
+                        e -> assertThat(e.reason()).isEqualTo(PortalAuthException.Reason.INVALID_CREDENTIALS));
+    }
+
+    @Test
+    void 실패_횟수를_넘기면_잠김으로_구분해_더_시도하지_않게_한다() {
+        mode = "locked";
+
+        assertThatThrownBy(() -> client().login("20211234", "wrong"))
+                .isInstanceOfSatisfying(PortalAuthException.class,
+                        e -> assertThat(e.reason()).isEqualTo(PortalAuthException.Reason.LOCKED));
+    }
+
+    @Test
+    void 로그인_화면이_아니면_아이디와_비밀번호를_보내지_않는다() {
+        loginPage = "<html><body>시스템 점검 중입니다.</body></html>";
+
+        assertThatThrownBy(() -> client().login("20211234", "pw-1234"))
+                .isInstanceOf(PortalUnreachableException.class);
+        // 점검 페이지에 비밀번호를 보내면 의미 없이 실패 횟수만 쌓인다
+        assertThat(receivedForm).doesNotContainKey("password");
+    }
+
+    @Test
+    void 로그인_뒤_성적화면이_로그인화면으로_돌아오면_세션만료로_본다() {
+        PortalSession session = client().login("20211234", "pw-1234");
+
+        // 세션이 붙지 않으면 성적 화면 요청이 로그인 화면으로 돌아온다
+        assertThatThrownBy(() -> client().get(baseUrl + "/sso/jsp/sso/ip/login_form.jsp", session))
+                .isInstanceOfSatisfying(PortalAuthException.class,
+                        e -> assertThat(e.reason()).isEqualTo(PortalAuthException.Reason.UNEXPECTED_PAGE));
+    }
+
+    private static String cookieHeader(HttpExchange exchange) {
+        String value = exchange.getRequestHeaders().getFirst("Cookie");
+        return value == null ? "" : value;
+    }
+
+    private static void respond(HttpExchange exchange, int status, String body, Map<String, String> headers)
+            throws IOException {
+        headers.forEach((name, value) -> exchange.getResponseHeaders().add(name, value));
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+        if (bytes.length > 0) {
+            exchange.getResponseBody().write(bytes);
+        }
+        exchange.close();
+    }
+
+    private static void parseForm(byte[] body, Map<String, String> target) {
+        String text = new String(body, StandardCharsets.UTF_8);
+        for (String pair : text.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) {
+                continue;
+            }
+            target.put(URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8),
+                    URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void 화면의_숨은_입력값을_폼에서_뽑는다() {
+        Map<String, String> fields = CatholicPortalClient.hiddenFormFields(LOGIN_FORM);
+
+        assertThat(fields).containsEntry("token", "tok-1").doesNotContainKeys("userId", "password");
+        assertThat(fields).containsKey("returnPage");
+        // 목록에 없는 값은 브라우저처럼 기본값을 채운다
+        assertThat(CatholicPortalClient.hiddenFormFields(LOGIN_FORM)).containsEntry("relayState",
+                "https://uportal.catholic.ac.kr");
+    }
+
+    @Test
+    void 로그인_화면_여부를_판별한다() {
+        assertThat(CatholicPortalClient.isLoginForm(LOGIN_FORM)).isTrue();
+        assertThat(CatholicPortalClient.isLoginForm("<html><body>트리니티</body></html>")).isFalse();
+        assertThat(List.of(CatholicPortalClient.isLoginForm(""))).containsExactly(false);
+    }
+}
