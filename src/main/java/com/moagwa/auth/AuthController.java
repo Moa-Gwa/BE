@@ -6,6 +6,8 @@ import com.google.firebase.auth.FirebaseToken;
 import com.moagwa.admin.Admin;
 import com.moagwa.admin.AdminRepository;
 import com.moagwa.common.exception.ApiException;
+import com.moagwa.portal.PortalDto.ConnectRequest;
+import com.moagwa.portal.PortalService;
 import com.moagwa.user.User;
 import com.moagwa.user.ConsentRepository;
 import com.moagwa.user.UserRepository;
@@ -15,6 +17,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,6 +55,7 @@ class AuthController {
     private final AuthCookies cookies;
     private final RefreshSessions refreshSessions;
     private final ObjectProvider<FirebaseAuth> firebaseAuth;
+    private final PortalService portal;
 
     @Value("${moagwa.kakao.client-id:}")
     private String kakaoClientId;
@@ -124,6 +128,23 @@ class AuthController {
         String nickname = profile.get("properties") instanceof Map<?, ?> props && props.get("nickname") != null
                 ? String.valueOf(props.get("nickname")) : "학생";
         return session(findOrCreate("KAKAO", kakaoId, nickname), response);
+    }
+
+    /**
+     * 트리니티(가톨릭대 포털) 아이디와 비밀번호로 로그인. 포털 로그인 성공을 재학생 확인으로 보고 바로 인증 처리하며,
+     * 성적 알림도 함께 연동. 같은 포털 아이디를 연동한 카카오, 구글 계정이 있으면 그 계정으로 로그인
+     */
+    // 트랜잭션 없음: 포털 로그인과 성적 조회(수 초) 동안 DB 연결을 붙잡지 않도록 저장마다 따로 커밋
+    @PostMapping("/auth/portal")
+    StudentSession portalLogin(@Valid @RequestBody ConnectRequest body, HttpServletResponse response) {
+        PortalService.VerifiedAccount account = portal.authenticate(body.portalId(), body.portalPassword());
+        User user = users.findByAuthProviderAndProviderUserId("PORTAL", account.idHash())
+                .or(() -> portal.connectedUserId(account.idHash()).flatMap(users::findById))
+                .orElseGet(() -> users.save(new User("PORTAL", account.idHash(), "학생")));
+        user.markVerified(Instant.now());
+        users.save(user);
+        portal.save(user.getId(), account, body.portalPassword());
+        return session(user, response);
     }
 
     /**

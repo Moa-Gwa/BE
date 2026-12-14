@@ -16,4 +16,7 @@ public interface SecretEncryptor {
 
     /** 저장된 암호문을 평문으로 복호화. 키 변경·변조 시 {@link PortalCryptoException} */
     String decrypt(String encoded);
+
+    /** 검색용 해시. 같은 평문은 항상 같은 값(암호문은 매번 달라 검색에 못 씀). 키가 없으면 예외 */
+    String lookupHash(String plainText);
 }

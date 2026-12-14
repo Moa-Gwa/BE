@@ -22,8 +22,11 @@ public interface PortalConnectionStore {
 
     Optional<PortalConnection> find(long userId);
 
-    /** 신규 연동 또는 재연동. 이전 상태·성적은 버리고 ACTIVE로 초기화 */
-    void save(long userId, String encryptedPortalId, String encryptedPortalPw, Instant now);
+    /** 신규 연동 또는 재연동. ACTIVE로 초기화하고, 다른 포털 계정으로 바꾼 경우에만 이전 성적 기준점을 버림 */
+    void save(long userId, String portalIdHash, String encryptedPortalId, String encryptedPortalPw, Instant now);
+
+    /** 이 포털 아이디(검색용 해시)를 연동한 계정. 여러 개면 가장 최근에 연동한 계정 */
+    Optional<Long> findUserIdByPortalIdHash(String portalIdHash);
 
     /** 연동 해제. 암호화한 자격 증명과 성적을 함께 삭제 */
     void delete(long userId);
