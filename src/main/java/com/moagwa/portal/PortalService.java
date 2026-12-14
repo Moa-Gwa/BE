@@ -6,7 +6,15 @@ import com.moagwa.portal.PortalDto.GradeItem;
 import com.moagwa.portal.PortalDto.Grades;
 import com.moagwa.portal.PortalDto.Status;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,7 +24,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>책임은 흐름 조합과 응답 구성에 한정. 로그인 검증({@link PortalAuthClient}), 성적 조회
  * ({@link PortalGradeFetcher}), 암호화({@link SecretEncryptor}), 저장({@link PortalConnectionStore}),
- * 직렬화({@link PortalGradesCodec}), 지문 계산({@link GradeChangeDetector})는 각 인터페이스 구현체가 담당
+ * 직렬화({@link PortalGradesCodec}), 성적 비교와 알림({@link PortalGradeSync})은 각 구현체가 담당
  * (SRP·DIP).
  *
  * <p>연동 시 실제 로그인으로 자격 증명을 확인한 뒤 저장하고, 확인 실패 시에는 아무 것도 저장하지 않음.
@@ -26,22 +34,29 @@ import org.springframework.stereotype.Service;
 @Service
 public class PortalService {
 
+    /** 트리니티 로그인 실패 허용 횟수와 기간. 학교 포털이 잠그기 전에 우리 쪽에서 먼저 멈춤 */
+    private static final int LOGIN_FAILURE_LIMIT = 3;
+    private static final Duration LOGIN_FAILURE_WINDOW = Duration.ofMinutes(30);
+
     private final PortalConnectionStore store;
     private final SecretEncryptor encryptor;
     private final PortalAuthClient authClient;
     private final PortalGradeFetcher fetcher;
     private final PortalGradesCodec codec;
-    private final GradeChangeDetector detector;
+    private final PortalGradeSync sync;
     private final Clock clock;
+    // shortcut: 실패 기록은 서버 메모리(BE 1대 기준). 재시작하면 초기화되고 BE를 여러 대로 늘리면 DB나 Redis로 옮겨야 함
+    private final Map<String, Deque<Instant>> loginFailures = new HashMap<>();
 
     PortalService(PortalConnectionStore store, SecretEncryptor encryptor, PortalAuthClient authClient,
-                  PortalGradeFetcher fetcher, PortalGradesCodec codec, GradeChangeDetector detector, Clock clock) {
+                  PortalGradeFetcher fetcher, PortalGradesCodec codec, PortalGradeSync sync,
+                  Clock clock) {
         this.store = store;
         this.encryptor = encryptor;
         this.authClient = authClient;
         this.fetcher = fetcher;
         this.codec = codec;
-        this.detector = detector;
+        this.sync = sync;
         this.clock = clock;
     }
 
@@ -54,21 +69,75 @@ public class PortalService {
     public Status connect(long userId, ConnectRequest request) {
         requireEnabled();
         String portalId = request.portalId().trim();
-        PortalSession session;
+        // 재연동 실패 시 기존 연동의 자동 확인도 중단해 반복 로그인을 막음
+        PortalSession session = portalLogin(portalId, request.portalPassword(),
+                () -> store.find(userId).ifPresent(connection -> store.markAuthFailed(userId, clock.instant())));
+        save(userId, new VerifiedAccount(portalId, lookupHash(portalId), session), request.portalPassword());
+        return status(userId);
+    }
+
+    /** 트리니티 로그인으로 확인한 포털 계정. idHash는 계정을 찾는 검색용 해시 */
+    public record VerifiedAccount(String portalId, String idHash, PortalSession session) {
+    }
+
+    /** 트리니티 로그인. 포털 로그인이 성공하면 재학생으로 보고 계정을 돌려줌. 실패가 쌓이면 학교 계정 잠금 전에 막음 */
+    public VerifiedAccount authenticate(String rawPortalId, String password) {
+        requireEnabled();
+        String portalId = rawPortalId.trim();
+        String idHash = lookupHash(portalId);
+        Instant now = clock.instant();
+        synchronized (loginFailures) {
+            loginFailures.values().removeIf(times -> {
+                times.removeIf(time -> time.isBefore(now.minus(LOGIN_FAILURE_WINDOW)));
+                return times.isEmpty();
+            });
+            if (loginFailures.getOrDefault(idHash, new ArrayDeque<>()).size() >= LOGIN_FAILURE_LIMIT) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+                        "로그인에 여러 번 실패했어요. 학교 계정이 잠기지 않도록 30분 뒤에 다시 시도해 주세요.");
+            }
+        }
+        PortalSession session = portalLogin(portalId, password, () -> {
+            synchronized (loginFailures) {
+                loginFailures.computeIfAbsent(idHash, key -> new ArrayDeque<>()).addLast(clock.instant());
+            }
+        });
+        synchronized (loginFailures) {
+            loginFailures.remove(idHash);
+        }
+        return new VerifiedAccount(portalId, idHash, session);
+    }
+
+    /** 이 포털 계정을 이미 연동한 모아과 계정 */
+    public Optional<Long> connectedUserId(String idHash) {
+        return store.findUserIdByPortalIdHash(idHash);
+    }
+
+    /**
+     * 확인한 계정을 암호화 저장하고 로그인한 세션으로 바로 성적 확인. 처음이면 기준점만 남기고,
+     * 다시 연동한 경우 기준점과 비교해 그 사이 바뀐 성적을 바로 알림. 성적을 못 읽어도 연동 자체는 성공
+     */
+    public void save(long userId, VerifiedAccount account, String password) {
+        store.save(userId, account.idHash(), encryptor.encrypt(account.portalId()), encryptor.encrypt(password),
+                clock.instant());
+        if (fetcher.configured()) {
+            store.find(userId).ifPresent(connection -> sync.compare(connection, account.session()));
+        }
+    }
+
+    private String lookupHash(String portalId) {
+        return encryptor.lookupHash(portalId.toLowerCase(Locale.ROOT));
+    }
+
+    private PortalSession portalLogin(String portalId, String password, Runnable onRejected) {
         try {
-            session = authClient.login(portalId, request.portalPassword());
+            return authClient.login(portalId, password);
         } catch (PortalAuthException e) {
-            // 재연동 실패 시 기존 연동의 자동 확인도 중단해 반복 로그인을 막음
-            store.find(userId).ifPresent(connection -> store.markAuthFailed(userId, clock.instant()));
+            onRejected.run();
             throw new ApiException(HttpStatus.UNAUTHORIZED, e.getMessage());
         } catch (PortalUnreachableException e) {
             log.warn("포털 로그인 요청 실패: {}", e.getMessage());
             throw new ApiException(HttpStatus.BAD_GATEWAY, "지금은 포털에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
         }
-        store.save(userId, encryptor.encrypt(portalId), encryptor.encrypt(request.portalPassword()),
-                clock.instant());
-        firstSnapshot(userId, session);
-        return status(userId);
     }
 
     /** 연동 해제. 암호화한 자격 증명과 저장한 성적을 즉시 삭제 */
@@ -117,23 +186,6 @@ public class PortalService {
                 connection.createdAt(), gradeCount, fetcher.configured(),
                 fetcher.configured() ? "성적이 바뀌면 알려 드려요."
                         : "연동은 확인했지만 성적 화면 주소가 아직 설정되지 않아 알림은 보내지 않아요.");
-    }
-
-    /**
-     * 연동 직후 성적 스냅샷 저장. 다음 확인에서 '바뀐 것'만 알리기 위한 기준점이고,
-     * 성적을 못 읽어도 연동 자체는 성공이므로 실패는 기록만 남김.
-     */
-    private void firstSnapshot(long userId, PortalSession session) {
-        if (!fetcher.configured()) {
-            return;
-        }
-        try {
-            PortalGrades grades = fetcher.fetch(session);
-            store.updateGrades(userId, detector.fingerprint(grades), codec.encode(grades.items()),
-                    clock.instant());
-        } catch (RuntimeException e) {
-            log.info("연동 직후 성적을 읽지 못했습니다(user {}): {}", userId, e.getMessage());
-        }
     }
 
     /** 포털 아이디 가운데 가림(예: 20211234 → 2021**34) */

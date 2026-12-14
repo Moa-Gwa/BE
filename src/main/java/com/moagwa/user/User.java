@@ -51,6 +51,13 @@ public class User {
         return verifiedAt != null;
     }
 
+    /** 재학생 인증 완료. 이미 인증했으면 처음 인증 시각 유지 */
+    public void markVerified(java.time.Instant now) {
+        if (verifiedAt == null) {
+            verifiedAt = now;
+        }
+    }
+
     public void updateProfile(String nickname, Long primaryDepartmentId, Integer admissionYear) {
         if (nickname != null && !nickname.isBlank()) {
             this.nickname = nickname;

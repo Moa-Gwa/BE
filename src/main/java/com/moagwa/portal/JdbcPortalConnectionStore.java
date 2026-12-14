@@ -28,16 +28,33 @@ public class JdbcPortalConnectionStore implements PortalConnectionStore {
     }
 
     @Override
-    public void save(long userId, String encryptedPortalId, String encryptedPortalPw, Instant now) {
+    public void save(long userId, String portalIdHash, String encryptedPortalId, String encryptedPortalPw,
+                     Instant now) {
         jdbc.update("""
                 INSERT INTO portal_connections
-                    (user_id, encrypted_portal_id, encrypted_portal_pw, status, last_checked_at, created_at, updated_at)
-                VALUES (:u, :id, :pw, 'ACTIVE', :now, :now, :now)
+                    (user_id, portal_id_hash, encrypted_portal_id, encrypted_portal_pw, status, last_checked_at,
+                     created_at, updated_at)
+                VALUES (:u, :hash, :id, :pw, 'ACTIVE', :now, :now, :now)
                 ON CONFLICT (user_id) DO UPDATE
-                   SET encrypted_portal_id = :id, encrypted_portal_pw = :pw, status = 'ACTIVE',
-                       last_grade_hash = NULL, last_grades_json = NULL, last_checked_at = :now, updated_at = :now""",
-                new MapSqlParameterSource().addValue("u", userId).addValue("id", encryptedPortalId)
+                   SET portal_id_hash = :hash, encrypted_portal_id = :id, encrypted_portal_pw = :pw, status = 'ACTIVE',
+                       -- 같은 포털 계정으로 다시 연동하면 성적 기준점 유지(지우면 그 사이 공개된 성적 알림이 사라짐)
+                       last_grade_hash = CASE WHEN portal_connections.portal_id_hash = :hash
+                                              THEN portal_connections.last_grade_hash END,
+                       last_grades_json = CASE WHEN portal_connections.portal_id_hash = :hash
+                                               THEN portal_connections.last_grades_json END,
+                       last_checked_at = :now, updated_at = :now""",
+                new MapSqlParameterSource().addValue("u", userId).addValue("hash", portalIdHash)
+                        .addValue("id", encryptedPortalId)
                         .addValue("pw", encryptedPortalPw).addValue("now", Timestamp.from(now)));
+    }
+
+    @Override
+    public Optional<Long> findUserIdByPortalIdHash(String portalIdHash) {
+        return jdbc.query("""
+                SELECT user_id FROM portal_connections WHERE portal_id_hash = :hash
+                 ORDER BY updated_at DESC LIMIT 1""",
+                new MapSqlParameterSource("hash", portalIdHash), (rs, n) -> rs.getLong("user_id"))
+                .stream().findFirst();
     }
 
     @Override

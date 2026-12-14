@@ -112,7 +112,13 @@ public class PortalGradeSync {
             log.warn("포털 로그인 실패(다음 주기 재시도, user {}): {}", userId, e.getMessage());
             return Outcome.FAILED;
         }
+        return compare(connection, session);
+    }
 
+    /** 로그인한 세션으로 성적을 읽어 저장된 기준점과 비교하고, 바뀌었으면 알림. 기준점이 없으면 기준점만 저장 */
+    Outcome compare(PortalConnectionStore.PortalConnection connection, PortalSession session) {
+        long userId = connection.userId();
+        Instant now = clock.instant();
         PortalGrades grades;
         try {
             grades = fetcher.fetch(session);

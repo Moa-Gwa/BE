@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -31,10 +32,13 @@ public class AesGcmSecretEncryptor implements SecretEncryptor {
     private static final int TAG_BITS = 128;
 
     private final SecretKey key;
+    /** 검색용 해시 키. 암호화 키를 그대로 쓰지 않고 용도 문자열로 파생 */
+    private final SecretKey lookupKey;
     private final SecureRandom random = new SecureRandom();
 
     AesGcmSecretEncryptor(@Value("${moagwa.portal.encryption-key:}") String configuredKey) {
         this.key = configuredKey == null || configuredKey.isBlank() ? null : parseKey(configuredKey.trim());
+        this.lookupKey = key == null ? null : new SecretKeySpec(hmac(key, "portal-id-lookup"), "HmacSHA256");
     }
 
     @Override
@@ -57,6 +61,22 @@ public class AesGcmSecretEncryptor implements SecretEncryptor {
             return PREFIX + Base64.getEncoder().encodeToString(packed);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("포털 계정을 암호화하지 못했습니다.", e);
+        }
+    }
+
+    @Override
+    public String lookupHash(String plainText) {
+        requireEnabled();
+        return HexFormat.of().formatHex(hmac(lookupKey, plainText));
+    }
+
+    private static byte[] hmac(SecretKey secret, String message) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getEncoded(), "HmacSHA256"));
+            return mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("검색용 해시를 만들지 못했습니다.", e);
         }
     }
 

@@ -29,6 +29,15 @@ class AesGcmSecretEncryptorTest {
     }
 
     @Test
+    void 검색용_해시는_같은_값이면_같고_키가_다르면_다르다() {
+        AesGcmSecretEncryptor encryptor = withKey(KEY);
+
+        assertThat(encryptor.lookupHash("20211234")).isEqualTo(encryptor.lookupHash("20211234")).hasSize(64);
+        assertThat(encryptor.lookupHash("20211234")).isNotEqualTo(encryptor.lookupHash("20211235"));
+        assertThat(withKey(OTHER_KEY).lookupHash("20211234")).isNotEqualTo(encryptor.lookupHash("20211234"));
+    }
+
+    @Test
     void 같은_값도_매번_다른_암호문이_나온다() {
         AesGcmSecretEncryptor encryptor = withKey(KEY);
 
