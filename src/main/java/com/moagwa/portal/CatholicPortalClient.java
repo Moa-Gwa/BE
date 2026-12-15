@@ -43,8 +43,8 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
     public static final String GRADES_JSON_URL =
             "https://uportal.catholic.ac.kr/stw/scsr/ssco/findSninLectureScore.json";
     /**
-     * 로그인 사용자 정보 JSON(이름·학번). 현재 미사용 — 화면에 이름 표시가 필요할 때 사용할 주소만 기록.
-     * 개인정보이므로 저장·로그 기록 금지.
+     * 로그인 사용자 정보 JSON(이름, 학번). 로그인 성공 확인에 사용(로그인하지 않으면 403).
+     * 개인정보이므로 저장, 로그 기록 금지.
      */
     public static final String USER_INFO_URL =
             "https://uportal.catholic.ac.kr/stw/main/menu/findComUser.json";
@@ -57,13 +57,16 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
     private final PortalHttpClient http;
     private final String loginUrl;
     private final String loginActionUrl;
+    private final String userInfoUrl;
 
     CatholicPortalClient(PortalHttpClient http,
                         @Value("${moagwa.portal.login-url:" + DEFAULT_LOGIN_URL + "}") String loginUrl,
-                        @Value("${moagwa.portal.login-action-url:" + DEFAULT_LOGIN_ACTION_URL + "}") String loginActionUrl) {
+                        @Value("${moagwa.portal.login-action-url:" + DEFAULT_LOGIN_ACTION_URL + "}") String loginActionUrl,
+                        @Value("${moagwa.portal.user-info-url:" + USER_INFO_URL + "}") String userInfoUrl) {
         this.http = http;
         this.loginUrl = loginUrl;
         this.loginActionUrl = loginActionUrl;
+        this.userInfoUrl = userInfoUrl;
     }
 
     /**
@@ -96,12 +99,19 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
             throw new PortalAuthException(PortalAuthException.Reason.INVALID_CREDENTIALS,
                     "포털 아이디 또는 비밀번호가 맞지 않아요. 확인 후 다시 시도해 주세요.");
         }
-        if (!result.ok()) {
+        if (result.status() >= 500) {
             throw new PortalUnreachableException("포털이 오류를 돌려줬습니다(" + result.status() + ").");
         }
-        if (jar.isEmpty()) {
-            // 세션 쿠키 없이는 다음 화면 조회가 불가능하므로 성공으로 처리하지 않음
-            throw new PortalUnreachableException("포털 로그인 응답에 세션 정보가 없습니다.");
+        // 틀린 비밀번호에 로그인 화면이 아닌 오류 화면(404 등)이 오기도 하므로, 로그인한 사람만 읽을 수 있는
+        // 사용자 정보에 입력한 아이디가 있을 때만 성공으로 봄
+        PortalHttpClient.Page me = http.get(userInfoUrl, jar);
+        if (me.status() >= 500) {
+            throw new PortalUnreachableException("포털 사용자 정보를 읽지 못했습니다(" + me.status() + ").");
+        }
+        if (!me.ok() || !me.body().toLowerCase(Locale.ROOT).contains(portalId.toLowerCase(Locale.ROOT))) {
+            log.info("포털 로그인 거부(로그인 뒤 사용자 정보 확인 실패, status {})", me.status());
+            throw new PortalAuthException(PortalAuthException.Reason.INVALID_CREDENTIALS,
+                    "포털 아이디 또는 비밀번호가 맞지 않아요. 확인 후 다시 시도해 주세요.");
         }
         log.info("포털 로그인 성공");
         return new PortalSession(jar);

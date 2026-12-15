@@ -65,6 +65,8 @@ class CatholicPortalClientTest {
             parseForm(exchange.getRequestBody().readAllBytes(), receivedForm);
             switch (mode) {
                 case "failure" -> respond(exchange, 200, LOGIN_FORM, Map.of());
+                // 실제 포털: 틀린 비밀번호에 로그인 화면이 아닌 오류 화면(404)을 주고 세션은 만들지 않음
+                case "errorPage" -> respond(exchange, 404, "<html><head><title> TRINITY </title></head></html>", Map.of());
                 case "locked" -> respond(exchange, 302, "",
                         Map.of("Location", "/sso/jsp/sso/ip/login_form.jsp?loginFailCntOver=5"));
                 default -> respond(exchange, 302, "",
@@ -75,6 +77,14 @@ class CatholicPortalClientTest {
         server.createContext("/portal/main.jsp", exchange -> {
             cookieHeaders.put("main", cookieHeader(exchange));
             respond(exchange, 200, "<html><body><h1>트리니티</h1><p>학사정보</p></body></html>", Map.of());
+        });
+        // 로그인한 세션(JSESSIONID)에만 사용자 정보를 주고, 아니면 403
+        server.createContext("/stw/main/menu/findComUser.json", exchange -> {
+            if (cookieHeader(exchange).contains("JSESSIONID=main-session")) {
+                respond(exchange, 200, "{\"userId\":\"20211234\",\"userNm\":\"홍길동\"}", Map.of());
+            } else {
+                respond(exchange, 403, "<html><title>403 Forbidden</title></html>", Map.of());
+            }
         });
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -88,7 +98,7 @@ class CatholicPortalClientTest {
     private CatholicPortalClient client() {
         PortalHttpClient http = new PortalHttpClient(Duration.ofSeconds(2), Duration.ofSeconds(2));
         return new CatholicPortalClient(http, baseUrl + "/sso/jsp/sso/ip/login_form.jsp",
-                baseUrl + "/sso/processAuthnResponse.do");
+                baseUrl + "/sso/processAuthnResponse.do", baseUrl + "/stw/main/menu/findComUser.json");
     }
 
     @Test
@@ -113,6 +123,21 @@ class CatholicPortalClientTest {
         assertThatThrownBy(() -> client().login("20211234", "wrong"))
                 .isInstanceOfSatisfying(PortalAuthException.class,
                         e -> assertThat(e.reason()).isEqualTo(PortalAuthException.Reason.INVALID_CREDENTIALS));
+    }
+
+    @Test
+    void 틀린_비밀번호에_오류_화면이_와도_로그인으로_보지_않는다() {
+        mode = "errorPage";
+
+        assertThatThrownBy(() -> client().login("20211234", "wrong"))
+                .isInstanceOfSatisfying(PortalAuthException.class,
+                        e -> assertThat(e.reason()).isEqualTo(PortalAuthException.Reason.INVALID_CREDENTIALS));
+    }
+
+    @Test
+    void 다른_사람의_사용자_정보가_오면_로그인으로_보지_않는다() {
+        assertThatThrownBy(() -> client().login("20219999", "pw-1234"))
+                .isInstanceOf(PortalAuthException.class);
     }
 
     @Test
