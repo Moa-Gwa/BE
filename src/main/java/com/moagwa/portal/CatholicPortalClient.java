@@ -1,6 +1,8 @@
 package com.moagwa.portal;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +53,10 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
 
     private static final String DEFAULT_RELAY_STATE = "https://uportal.catholic.ac.kr";
     private static final String LOGIN_FORM_ID = "IdentityProviderForm";
+    /** SSO가 브라우저에 자동 제출시키는 SAML 폼의 입력 이름 */
+    private static final String SAML_INPUT = "input[name~=(?i)^saml(response|request)$]";
+    /** SAML 폼 자동 제출 최대 횟수(무한 반복 방지) */
+    private static final int MAX_SAML_HOPS = 5;
     /** 실패 횟수 초과(잠금) 표시 */
     private static final String LOCKED_MARKER = "loginFailCntOver";
 
@@ -87,7 +93,7 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
 
         form.put("userId", portalId);
         form.put("password", portalPassword);
-        PortalHttpClient.Page result = http.postForm(loginActionUrl, form, jar);
+        PortalHttpClient.Page result = submitSamlForms(http.postForm(loginActionUrl, form, jar), jar);
 
         if (isLoginForm(result.body())) {
             if (isLocked(result)) {
@@ -104,12 +110,14 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
         }
         // 틀린 비밀번호에 로그인 화면이 아닌 오류 화면(404 등)이 오기도 하므로, 로그인한 사람만 읽을 수 있는
         // 사용자 정보에 입력한 아이디가 있을 때만 성공으로 봄
-        PortalHttpClient.Page me = http.get(userInfoUrl, jar);
+        PortalHttpClient.Page me = submitSamlForms(http.get(userInfoUrl, jar), jar);
         if (me.status() >= 500) {
             throw new PortalUnreachableException("포털 사용자 정보를 읽지 못했습니다(" + me.status() + ").");
         }
         if (!me.ok() || !me.body().toLowerCase(Locale.ROOT).contains(portalId.toLowerCase(Locale.ROOT))) {
-            log.info("포털 로그인 거부(로그인 뒤 사용자 정보 확인 실패, status {})", me.status());
+            // 응답 모양(경로, 폼, 항목 이름)만 기록. 값은 개인정보일 수 있어 남기지 않음
+            log.info("포털 로그인 거부(로그인 뒤 사용자 정보 확인 실패). 로그인 응답 {} / 사용자 정보 응답 {}",
+                    shape(result), shape(me));
             throw new PortalAuthException(PortalAuthException.Reason.INVALID_CREDENTIALS,
                     "포털 아이디 또는 비밀번호가 맞지 않아요. 확인 후 다시 시도해 주세요.");
         }
@@ -120,7 +128,7 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
     /** 로그인 세션 기반 화면 조회. 성적 조회 구현체가 사용 */
     @Override
     public PortalHttpClient.Page get(String url, PortalSession session) {
-        PortalHttpClient.Page page = http.get(url, session.cookies());
+        PortalHttpClient.Page page = submitSamlForms(http.get(url, session.cookies()), session.cookies());
         if (!page.ok()) {
             throw new PortalUnreachableException("포털 화면을 읽지 못했습니다(" + page.status() + ").");
         }
@@ -162,6 +170,50 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
         }
         fields.putIfAbsent("relayState", DEFAULT_RELAY_STATE);
         return fields;
+    }
+
+    /**
+     * SSO 중간 화면의 SAML 폼을 대신 제출. 브라우저는 이 폼을 JavaScript로 바로 제출해 다음 화면으로 넘어가지만
+     * 서버의 HTTP 요청은 스크립트를 실행하지 않으므로, 폼이 없어질 때까지 같은 값으로 직접 POST
+     */
+    private PortalHttpClient.Page submitSamlForms(PortalHttpClient.Page page, PortalCookieJar jar) {
+        for (int hop = 0; hop < MAX_SAML_HOPS; hop++) {
+            Document doc = Jsoup.parse(page.body(), page.url() == null ? "" : page.url());
+            Element form = doc.select("form").stream()
+                    // 로그인 화면에도 빈 samlRequest 칸이 있으므로 비밀번호 칸이 있는 폼은 제외
+                    .filter(candidate -> candidate.selectFirst(SAML_INPUT) != null
+                            && candidate.selectFirst("input[type=password]") == null)
+                    .findFirst().orElse(null);
+            if (form == null) {
+                return page;
+            }
+            String action = form.absUrl("action");
+            Map<String, String> fields = new LinkedHashMap<>();
+            for (Element input : form.select("input[name]")) {
+                fields.put(input.attr("name"), input.attr("value"));
+            }
+            page = http.postForm(action.isBlank() ? page.url() : action, fields, jar);
+        }
+        return page;
+    }
+
+    /** 진단용 응답 모양: 상태, 경로(쿼리 제외), 폼 주소와 입력 이름, JSON 키. 값은 포함하지 않음 */
+    static String shape(PortalHttpClient.Page page) {
+        String path;
+        try {
+            path = page.url() == null ? "" : URI.create(page.url()).getPath();
+        } catch (IllegalArgumentException e) {
+            path = "?";
+        }
+        String body = page.body() == null ? "" : page.body();
+        Document doc = Jsoup.parse(body);
+        List<String> forms = doc.select("form").stream()
+                .map(form -> form.attr("action").replaceAll("\\?.*", "") + form.select("input[name]").eachAttr("name"))
+                .toList();
+        List<String> keys = java.util.regex.Pattern.compile("\"([A-Za-z_][A-Za-z0-9_]*)\"\\s*:").matcher(body)
+                .results().map(match -> match.group(1)).distinct().limit(20).toList();
+        return page.status() + " " + path + " title=" + doc.title().trim() + " forms=" + forms + " jsonKeys=" + keys
+                + " length=" + body.length();
     }
 
     /** 응답이 로그인 화면(비밀번호 입력 칸이 있는 폼)인지 판별 */
