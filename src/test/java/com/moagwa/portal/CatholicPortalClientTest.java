@@ -49,6 +49,7 @@ class CatholicPortalClientTest {
     private String baseUrl;
     private final Map<String, String> receivedForm = new LinkedHashMap<>();
     private final Map<String, String> cookieHeaders = new LinkedHashMap<>();
+    private final Map<String, String> samlForm = new LinkedHashMap<>();
     private volatile String mode = "success";
     private volatile String loginPage = LOGIN_FORM;
 
@@ -65,6 +66,13 @@ class CatholicPortalClientTest {
             parseForm(exchange.getRequestBody().readAllBytes(), receivedForm);
             switch (mode) {
                 case "failure" -> respond(exchange, 200, LOGIN_FORM, Map.of());
+                // SSO 방식: 맞는 비밀번호면 SAMLResponse 자동 제출 폼을 주고, 그 폼을 제출해야 포털 세션이 생김
+                case "saml" -> respond(exchange, 200, """
+                        <html><body onload="document.forms[0].submit()">
+                        <form method="post" action="/portal/login/login">
+                          <input type="hidden" name="SAMLResponse" value="resp-1">
+                          <input type="hidden" name="RelayState" value="https://uportal.catholic.ac.kr">
+                        </form></body></html>""", Map.of());
                 // 실제 포털: 틀린 비밀번호에 로그인 화면이 아닌 오류 화면(404)을 주고 세션은 만들지 않음
                 case "errorPage" -> respond(exchange, 404, "<html><head><title> TRINITY </title></head></html>", Map.of());
                 case "locked" -> respond(exchange, 302, "",
@@ -77,6 +85,11 @@ class CatholicPortalClientTest {
         server.createContext("/portal/main.jsp", exchange -> {
             cookieHeaders.put("main", cookieHeader(exchange));
             respond(exchange, 200, "<html><body><h1>트리니티</h1><p>학사정보</p></body></html>", Map.of());
+        });
+        server.createContext("/portal/login/login", exchange -> {
+            parseForm(exchange.getRequestBody().readAllBytes(), samlForm);
+            respond(exchange, 302, "", Map.of("Location", "/portal/main.jsp",
+                    "Set-Cookie", "JSESSIONID=main-session; Path=/; HttpOnly"));
         });
         // 로그인한 세션(JSESSIONID)에만 사용자 정보를 주고, 아니면 403
         server.createContext("/stw/main/menu/findComUser.json", exchange -> {
@@ -99,6 +112,27 @@ class CatholicPortalClientTest {
         PortalHttpClient http = new PortalHttpClient(Duration.ofSeconds(2), Duration.ofSeconds(2));
         return new CatholicPortalClient(http, baseUrl + "/sso/jsp/sso/ip/login_form.jsp",
                 baseUrl + "/sso/processAuthnResponse.do", baseUrl + "/stw/main/menu/findComUser.json");
+    }
+
+    @Test
+    void SSO_자동_제출_폼을_대신_제출해_로그인을_마친다() {
+        mode = "saml";
+
+        PortalSession session = client().login("20211234", "pw-1234");
+
+        assertThat(session.cookies().isEmpty()).isFalse();
+        // 화면의 SAML 값을 그대로 다음 주소로 보내야 포털 세션이 생긴다
+        assertThat(samlForm).containsEntry("SAMLResponse", "resp-1")
+                .containsEntry("RelayState", "https://uportal.catholic.ac.kr");
+    }
+
+    @Test
+    void 진단_정보에는_값을_남기지_않는다() {
+        String shape = CatholicPortalClient.shape(new PortalHttpClient.Page(200,
+                "https://uportal.catholic.ac.kr/stw/x.json?token=secret",
+                "{\"userId\":\"20211234\",\"userNm\":\"홍길동\"}"));
+
+        assertThat(shape).contains("userId", "userNm", "/stw/x.json").doesNotContain("20211234", "홍길동", "secret");
     }
 
     @Test
