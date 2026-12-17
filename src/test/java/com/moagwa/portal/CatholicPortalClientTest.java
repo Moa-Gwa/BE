@@ -87,13 +87,24 @@ class CatholicPortalClientTest {
             respond(exchange, 200, "<html><body><h1>트리니티</h1><p>학사정보</p></body></html>", Map.of());
         });
         server.createContext("/portal/login/login", exchange -> {
+            // 실제 포털: Referer 없는 SAML 제출에 500
+            if (exchange.getRequestHeaders().getFirst("Referer") == null) {
+                respond(exchange, 500, "<html><title>500 Internal Server Error</title></html>", Map.of());
+                return;
+            }
             parseForm(exchange.getRequestBody().readAllBytes(), samlForm);
             respond(exchange, 302, "", Map.of("Location", "/portal/main.jsp",
                     "Set-Cookie", "JSESSIONID=main-session; Path=/; HttpOnly"));
         });
-        // 로그인한 세션(JSESSIONID)에만 사용자 정보를 주고, 아니면 403
+        // 트리니티 화면은 로그인 여부와 관계없이 CSRF 토큰을 meta로 줌
+        server.createContext("/stw/scsr/ssco/sscoSemesterGradesInq.do", exchange -> respond(exchange, 200,
+                "<html><head><meta id=\"_csrf\" name=\"_csrf\" content=\"csrf-1\"></head><body>성적</body></html>",
+                Map.of()));
+        // 로그인한 세션(JSESSIONID)이 CSRF 토큰을 붙여 POST할 때만 사용자 정보를 주고, 아니면 403
         server.createContext("/stw/main/menu/findComUser.json", exchange -> {
-            if (cookieHeader(exchange).contains("JSESSIONID=main-session")) {
+            if ("POST".equals(exchange.getRequestMethod())
+                    && "csrf-1".equals(exchange.getRequestHeaders().getFirst("X-CSRF-TOKEN"))
+                    && cookieHeader(exchange).contains("JSESSIONID=main-session")) {
                 respond(exchange, 200, "{\"userId\":\"20211234\",\"userNm\":\"홍길동\"}", Map.of());
             } else {
                 respond(exchange, 403, "<html><title>403 Forbidden</title></html>", Map.of());
@@ -111,7 +122,8 @@ class CatholicPortalClientTest {
     private CatholicPortalClient client() {
         PortalHttpClient http = new PortalHttpClient(Duration.ofSeconds(2), Duration.ofSeconds(2));
         return new CatholicPortalClient(http, baseUrl + "/sso/jsp/sso/ip/login_form.jsp",
-                baseUrl + "/sso/processAuthnResponse.do", baseUrl + "/stw/main/menu/findComUser.json");
+                baseUrl + "/sso/processAuthnResponse.do", baseUrl + "/stw/main/menu/findComUser.json",
+                baseUrl + "/stw/scsr/ssco/sscoSemesterGradesInq.do");
     }
 
     @Test
@@ -124,6 +136,12 @@ class CatholicPortalClientTest {
         // 화면의 SAML 값을 그대로 다음 주소로 보내야 포털 세션이 생긴다
         assertThat(samlForm).containsEntry("SAMLResponse", "resp-1")
                 .containsEntry("RelayState", "https://uportal.catholic.ac.kr");
+    }
+
+    @Test
+    void 화면의_CSRF_토큰을_읽는다() {
+        assertThat(CatholicPortalClient.csrfToken("<meta name=\"_csrf\" content=\"t-1\">")).isEqualTo("t-1");
+        assertThat(CatholicPortalClient.csrfToken("<html><body>로그인</body></html>")).isNull();
     }
 
     @Test

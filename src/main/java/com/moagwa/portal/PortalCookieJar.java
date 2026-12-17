@@ -43,6 +43,16 @@ public final class PortalCookieJar {
     }
 
     private final Map<String, Cookie> cookies = new LinkedHashMap<>();
+    /** 직전에 읽은 화면 주소. 포털이 Referer 없는 SSO 요청에 500을 주므로 브라우저처럼 다음 요청에 붙임 */
+    private String lastUrl;
+
+    String lastUrl() {
+        return lastUrl;
+    }
+
+    void visited(String url) {
+        lastUrl = url;
+    }
 
     /** 응답의 Set-Cookie 헤더들을 저장한다. 만료(Max-Age=0 등)는 지운다 */
     public void store(URI requestUri, Collection<String> setCookieHeaders) {
