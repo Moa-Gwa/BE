@@ -64,8 +64,6 @@ moagwa:
     # 로그인 뒤 성적 화면(금학기 성적조회(성심))과 성적 목록 JSON. 주소 변경 시 환경변수로 대체
     grades-url: ${PORTAL_GRADES_URL:https://uportal.catholic.ac.kr/stw/scsr/ssco/sscoSemesterGradesInq.do}
     grades-json-url: ${PORTAL_GRADES_JSON_URL:https://uportal.catholic.ac.kr/stw/scsr/ssco/findSninLectureScore.json}
-    # 성적 조회 쿼리. 화면 조건 이름이 다른 경우 대체(예: yy={year}&smt={term})
-    grades-query: "${PORTAL_GRADES_QUERY:yy={year}&smt={term}}"
     # 성적 확인 주기와 한 번에 확인할 학생 수(포털 부담·계정 잠금을 줄이려고 나눠 확인)
     check-interval: ${PORTAL_CHECK_INTERVAL:PT1H}
     initial-delay: ${PORTAL_INITIAL_DELAY:PT2M}

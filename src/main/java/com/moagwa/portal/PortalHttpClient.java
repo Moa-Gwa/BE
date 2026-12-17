@@ -52,17 +52,29 @@ public class PortalHttpClient {
     }
 
     public Page get(String url, PortalCookieJar jar) {
-        return follow(URI.create(url), "GET", null, jar);
+        return follow(URI.create(url), "GET", null, jar, Map.of());
     }
 
     /** application/x-www-form-urlencoded POST. 로그인 폼 전송에 씀 */
     public Page postForm(String url, Map<String, String> fields, PortalCookieJar jar) {
-        StringJoiner body = new StringJoiner("&");
-        fields.forEach((name, value) -> body.add(encode(name) + "=" + encode(value == null ? "" : value)));
-        return follow(URI.create(url), "POST", body.toString(), jar);
+        return follow(URI.create(url), "POST", formEncode(fields), jar, Map.of());
     }
 
-    private Page follow(URI start, String method, String formBody, PortalCookieJar jar) {
+    /** 화면 스크립트($.ajax)와 같은 JSON 요청. 트리니티(Spring Security)는 X-CSRF-TOKEN 없는 POST에 403 */
+    public Page postAjax(String url, Map<String, String> fields, String csrfToken, PortalCookieJar jar) {
+        return follow(URI.create(url), "POST", formEncode(fields), jar, Map.of(
+                "Accept", "application/json, text/javascript, */*; q=0.01",
+                "X-Requested-With", "XMLHttpRequest",
+                "X-CSRF-TOKEN", csrfToken));
+    }
+
+    private static String formEncode(Map<String, String> fields) {
+        StringJoiner body = new StringJoiner("&");
+        fields.forEach((name, value) -> body.add(encode(name) + "=" + encode(value == null ? "" : value)));
+        return body.toString();
+    }
+
+    private Page follow(URI start, String method, String formBody, PortalCookieJar jar, Map<String, String> headers) {
         URI uri = start;
         String currentMethod = method;
         String currentBody = formBody;
@@ -71,7 +83,16 @@ public class PortalHttpClient {
                     .timeout(requestTimeout)
                     .header("User-Agent", USER_AGENT)
                     .header("Accept-Language", "ko-KR,ko;q=0.9")
-                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                    .header("Accept", headers.getOrDefault("Accept",
+                            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));
+            headers.forEach((name, value) -> {
+                if (!"Accept".equals(name)) {
+                    builder.header(name, value);
+                }
+            });
+            if (jar.lastUrl() != null) {
+                builder.header("Referer", jar.lastUrl());
+            }
             String cookieHeader = jar.header(uri);
             if (cookieHeader != null) {
                 builder.header("Cookie", cookieHeader);
@@ -113,6 +134,10 @@ public class PortalHttpClient {
                 }
                 uri = next;
                 continue;
+            }
+            if (headers.isEmpty()) {
+                // JSON 응답은 화면이 아니므로 Referer로 쓰지 않음
+                jar.visited(uri.toString());
             }
             return new Page(status, uri.toString(), response.body() == null ? "" : response.body());
         }

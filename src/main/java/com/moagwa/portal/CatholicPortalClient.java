@@ -64,15 +64,19 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
     private final String loginUrl;
     private final String loginActionUrl;
     private final String userInfoUrl;
+    /** CSRF 토큰을 주는 트리니티 화면(성적 화면 재사용) */
+    private final String tokenPageUrl;
 
     CatholicPortalClient(PortalHttpClient http,
                         @Value("${moagwa.portal.login-url:" + DEFAULT_LOGIN_URL + "}") String loginUrl,
                         @Value("${moagwa.portal.login-action-url:" + DEFAULT_LOGIN_ACTION_URL + "}") String loginActionUrl,
-                        @Value("${moagwa.portal.user-info-url:" + USER_INFO_URL + "}") String userInfoUrl) {
+                        @Value("${moagwa.portal.user-info-url:" + USER_INFO_URL + "}") String userInfoUrl,
+                        @Value("${moagwa.portal.grades-url:" + GRADES_PAGE_URL + "}") String tokenPageUrl) {
         this.http = http;
         this.loginUrl = loginUrl;
         this.loginActionUrl = loginActionUrl;
         this.userInfoUrl = userInfoUrl;
+        this.tokenPageUrl = tokenPageUrl;
     }
 
     /**
@@ -109,15 +113,20 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
             throw new PortalUnreachableException("포털이 오류를 돌려줬습니다(" + result.status() + ").");
         }
         // 틀린 비밀번호에 로그인 화면이 아닌 오류 화면(404 등)이 오기도 하므로, 로그인한 사람만 읽을 수 있는
-        // 사용자 정보에 입력한 아이디가 있을 때만 성공으로 봄
-        PortalHttpClient.Page me = submitSamlForms(http.get(userInfoUrl, jar), jar);
+        // 사용자 정보에 입력한 아이디가 있을 때만 성공으로 봄. 사용자 정보는 화면 스크립트처럼
+        // 화면의 CSRF 토큰을 붙인 POST로만 응답(GET은 거부)
+        PortalHttpClient.Page tokenPage = submitSamlForms(http.get(tokenPageUrl, jar), jar);
+        String csrf = csrfToken(tokenPage.body());
+        PortalHttpClient.Page me = csrf == null ? tokenPage : http.postAjax(userInfoUrl, Map.of(), csrf, jar);
         if (me.status() >= 500) {
             throw new PortalUnreachableException("포털 사용자 정보를 읽지 못했습니다(" + me.status() + ").");
         }
-        if (!me.ok() || !me.body().toLowerCase(Locale.ROOT).contains(portalId.toLowerCase(Locale.ROOT))) {
+        // 토큰이 없으면 로그인 전 화면이므로 사용자 정보를 읽지 않은 것으로 봄
+        if (csrf == null || !me.ok()
+                || !me.body().toLowerCase(Locale.ROOT).contains(portalId.toLowerCase(Locale.ROOT))) {
             // 응답 모양(경로, 폼, 항목 이름)만 기록. 값은 개인정보일 수 있어 남기지 않음
-            log.info("포털 로그인 거부(로그인 뒤 사용자 정보 확인 실패). 로그인 응답 {} / 사용자 정보 응답 {}",
-                    shape(result), shape(me));
+            log.info("포털 로그인 거부(로그인 뒤 사용자 정보 확인 실패). 로그인 응답 {} / 토큰 화면 {} / 사용자 정보 응답 {}",
+                    shape(result), shape(tokenPage), csrf == null ? "-" : shape(me));
             throw new PortalAuthException(PortalAuthException.Reason.INVALID_CREDENTIALS,
                     "포털 아이디 또는 비밀번호가 맞지 않아요. 확인 후 다시 시도해 주세요.");
         }
@@ -138,6 +147,27 @@ public class CatholicPortalClient implements PortalAuthClient, PortalPageLoader 
                     "포털 세션이 만료되었습니다. 다시 연동해 주세요.");
         }
         return page;
+    }
+
+    /** 로그인 세션으로 JSON 요청. 화면에서 읽은 CSRF 토큰 필요 */
+    @Override
+    public PortalHttpClient.Page postJson(String url, Map<String, String> fields, String csrfToken,
+                                          PortalSession session) {
+        PortalHttpClient.Page page = http.postAjax(url, fields, csrfToken, session.cookies());
+        if (page.status() == 403 || isLoginForm(page.body())) {
+            throw new PortalAuthException(PortalAuthException.Reason.UNEXPECTED_PAGE,
+                    "포털 세션이 만료되었습니다. 다시 연동해 주세요.");
+        }
+        if (!page.ok()) {
+            throw new PortalUnreachableException("포털 화면을 읽지 못했습니다(" + page.status() + ").");
+        }
+        return page;
+    }
+
+    /** 트리니티 화면의 CSRF 토큰({@code <meta name="_csrf">}). 없으면 null */
+    static String csrfToken(String html) {
+        Element meta = Jsoup.parse(html == null ? "" : html).selectFirst("meta[name=_csrf]");
+        return meta == null || meta.attr("content").isBlank() ? null : meta.attr("content");
     }
 
     /**

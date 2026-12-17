@@ -22,17 +22,17 @@ final class TrinityGradesJson {
     private static final Map<String, String[]> KEYS = Map.ofEntries(
             Map.entry("code", new String[] {"과목번호", "교과목번호", "sbjtNo", "sbjtCd", "subjNo", "courseCode",
                     "sbjtId", "sbjtNoStr"}),
-            Map.entry("name", new String[] {"과목명", "교과목명", "sbjtNm", "subjNm", "courseName", "sbjtNmKor"}),
-            Map.entry("section", new String[] {"분반", "dclssNo", "classNo", "sectNo", "division", "bnpn"}),
+            Map.entry("name", new String[] {"과목명", "교과목명", "sbjtNm", "subjNm", "courseName", "sbjtNmKor", "sbjtKorNm"}),
+            Map.entry("section", new String[] {"분반", "dclssNo", "classNo", "sectNo", "division", "bnpn", "clssNo"}),
             Map.entry("category", new String[] {"이수구분", "cptnNm", "cptnDivNm", "isuPareNm", "gradeGbNm",
-                    "cmpsjDivNm"}),
-            Map.entry("credits", new String[] {"학점", "crdt", "credit", "crdtCnt", "hakjom"}),
+                    "cmpsjDivNm", "pobtFg"}),
+            Map.entry("credits", new String[] {"학점", "crdt", "credit", "crdtCnt", "hakjom", "pntCnt"}),
             Map.entry("grade", new String[] {"성적", "grd", "grade", "gradeNm", "grdNm"}),
-            Map.entry("score", new String[] {"점수", "scor", "score", "totalScore", "grdScor"}),
-            Map.entry("retakeYear", new String[] {"재수강년도", "retakeYear", "reTakeYear", "rtkYear"}),
-            Map.entry("retakeCode", new String[] {"재수강과목번호", "retakeCourseCode", "reTakeSbjtNo", "rtkSbjtNo"}),
-            Map.entry("evaluation", new String[] {"평가여부", "evltn", "evalYn", "evltnYn", "assmntYn", "pyeYn"}),
-            Map.entry("professor", new String[] {"담당교수", "profNm", "extcPrfsNm", "professor", "prfsNm"}),
+            Map.entry("score", new String[] {"점수", "scor", "score", "totalScore", "grdScor", "centesScor"}),
+            Map.entry("retakeYear", new String[] {"재수강년도", "retakeYear", "reTakeYear", "rtkYear", "reTlsnYyyy"}),
+            Map.entry("retakeCode", new String[] {"재수강과목번호", "retakeCourseCode", "reTakeSbjtNo", "rtkSbjtNo", "reTlsnSbjtNo"}),
+            Map.entry("evaluation", new String[] {"평가여부", "evltn", "evalYn", "evltnYn", "assmntYn", "pyeYn", "estiYn"}),
+            Map.entry("professor", new String[] {"담당교수", "profNm", "extcPrfsNm", "professor", "prfsNm", "respProfNm"}),
             Map.entry("year", new String[] {"학년도", "yy", "year", "syy"}),
             Map.entry("semester", new String[] {"학기", "smt", "term", "smtCd"}));
 
@@ -43,6 +43,14 @@ final class TrinityGradesJson {
     }
 
     static PortalGrades parse(ObjectMapper mapper, String body) {
+        return parse(mapper, body, null, Map.of());
+    }
+
+    /**
+     * 학기가 없는 줄은 defaultTerm으로, 이수구분이 코드인 줄은 categoryNames로 이름을 채움
+     * (트리니티 목록은 학기 없이 조회 조건의 학기만 담고, 이수구분은 코드로 줌)
+     */
+    static PortalGrades parse(ObjectMapper mapper, String body, String defaultTerm, Map<String, String> categoryNames) {
         JsonNode root = readTree(mapper, body);
         JsonNode rows = firstObjectArray(root);
         if (rows == null) {
@@ -58,8 +66,10 @@ final class TrinityGradesJson {
             if (courseName.isBlank() || containsSummaryMarker(courseName)) {
                 continue;
             }
-            grades.add(new PortalGrades.Grade(termOf(values), values.get("code"), courseName,
-                    values.get("section"), values.get("category"), values.get("credits"), values.get("grade"),
+            String term = termOf(values);
+            String category = values.get("category");
+            grades.add(new PortalGrades.Grade(term == null ? defaultTerm : term, values.get("code"), courseName,
+                    values.get("section"), category == null ? null : categoryNames.getOrDefault(category, category), values.get("credits"), values.get("grade"),
                     values.get("score"), values.get("evaluation"), values.get("professor"),
                     values.get("retakeYear"), values.get("retakeCode")));
         }
