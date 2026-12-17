@@ -15,7 +15,7 @@ class PortalGradesTest {
 
     @Test
     void 비공개_표시는_성적_미공개_상태다() {
-        for (String hidden : List.of("비공개", "-", "", " ", "미공개")) {
+        for (String hidden : List.of("비공개", "-", "", " ", "미공개", "교육미이수")) {
             assertThat(withGrade(hidden, hidden).published()).as(hidden).isFalse();
         }
     }

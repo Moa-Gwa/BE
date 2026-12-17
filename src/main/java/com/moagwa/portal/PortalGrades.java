@@ -42,8 +42,9 @@ public record PortalGrades(List<Grade> items) {
                 return false;
             }
             String normalized = value.replaceAll("\\s+", "");
+            // 교육미이수: 학교 필수 교육을 마치지 않아 성적을 가린 상태(트리니티 표시)
             return !normalized.isEmpty() && !HIDDEN.equals(normalized) && !"-".equals(normalized)
-                    && !"미공개".equals(normalized);
+                    && !"미공개".equals(normalized) && !"교육미이수".equals(normalized);
         }
     }
 
