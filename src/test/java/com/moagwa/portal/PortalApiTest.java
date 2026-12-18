@@ -101,7 +101,9 @@ class PortalApiTest {
         assertThat((String) row.get("encrypted_portal_id")).startsWith("v1:").doesNotContain("20211234");
         assertThat((String) row.get("encrypted_portal_pw")).startsWith("v1:").doesNotContain("pw-1234");
         assertThat(row.get("status")).isEqualTo("ACTIVE");
-        assertThat((String) row.get("last_grade_hash")).hasSize(64);
+        // 성적과 지문은 암호화 저장(DB 조회만으로 성적을 볼 수 없음)
+        assertThat((String) row.get("last_grade_hash")).startsWith("v1:");
+        assertThat((String) row.get("last_grades_json")).startsWith("v1:").doesNotContain("자료구조");
         // 응답에도 비밀번호가 돌아가지 않는다
         assertThat(json.writeValueAsString(row)).doesNotContain("pw-1234");
     }

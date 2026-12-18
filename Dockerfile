@@ -5,7 +5,9 @@ WORKDIR /app
 # pom.xml만 먼저 복사해 의존성을 받아 둠. 소스만 바뀌면 이 레이어는 캐시 재사용
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN ./mvnw -q -B dependency:go-offline
+# Maven Wrapper는 unzip이 없으면 .tar.gz를 받아 체크섬(.zip 기준, distributionSha256Sum)이 맞지 않으므로 설치
+RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/* \
+ && ./mvnw -q -B dependency:go-offline
 
 COPY src src
 # 테스트는 CI(ci.yml)에서 따로 실행

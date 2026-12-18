@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -41,9 +42,9 @@ class PortalGradeSyncTest {
 
     @BeforeEach
     void setUp() {
-        codec = new PortalGradesCodec(json);
         detector = new Sha256GradeChangeDetector(json);
         encryptor = new AesGcmSecretEncryptor(Base64.getEncoder().encodeToString(KEY));
+        codec = new PortalGradesCodec(json, encryptor);
         sync = new PortalGradeSync(store, encryptor, authClient, fetcher, detector, codec, notifier, clock, 20, 3);
         session = new PortalSession(new PortalCookieJar());
         when(fetcher.configured()).thenReturn(true);
@@ -56,8 +57,15 @@ class PortalGradeSyncTest {
 
     private PortalConnectionStore.PortalConnection connection(String fingerprint, PortalGrades previous) {
         return new PortalConnectionStore.PortalConnection(7L, encryptor.encrypt("20211234"),
-                encryptor.encrypt("pw-1234"), PortalConnectionStore.ACTIVE, fingerprint,
+                encryptor.encrypt("pw-1234"), PortalConnectionStore.ACTIVE, codec.sealFingerprint(fingerprint),
                 previous == null ? null : codec.encode(previous.items()), null, NOW);
+    }
+
+    /** 저장한 지문(암호화)이 이 성적의 지문인지 */
+    private String sealedFingerprintOf(PortalGrades grades) {
+        String expected = detector.fingerprint(grades);
+        return argThat(stored -> stored != null && stored.startsWith("v1:")
+                && expected.equals(codec.openFingerprint(stored)));
     }
 
     private void stubFetched(PortalGrades grades) {
@@ -113,6 +121,27 @@ class PortalGradeSyncTest {
     }
 
     @Test
+    void 평문으로_저장돼_있던_성적은_그대로면_암호화해_다시_저장한다() {
+        PortalGrades grades = new PortalGrades(List.of(grade("자료구조", "비공개", "비공개")));
+        stubFetched(grades);
+        // 암호화 도입 전 형식: 평문 지문과 평문 JSON
+        String plainJson = "[{\"term\":\"2026-2학기\",\"courseCode\":\"" + grades.items().get(0).courseCode()
+                + "\",\"courseName\":\"자료구조\",\"section\":\"01\",\"category\":\"전공필수\",\"credits\":\"3\","
+                + "\"grade\":\"비공개\",\"score\":\"비공개\",\"evaluation\":\"평가완료\",\"professor\":\"김교수\","
+                + "\"retakeYear\":\"\",\"retakeCourseCode\":\"\"}]";
+        PortalConnectionStore.PortalConnection legacy = new PortalConnectionStore.PortalConnection(7L,
+                encryptor.encrypt("20211234"), encryptor.encrypt("pw-1234"), PortalConnectionStore.ACTIVE,
+                detector.fingerprint(grades), plainJson, null, NOW);
+
+        PortalGradeSync.Outcome outcome = sync.check(legacy);
+
+        assertThat(outcome).isEqualTo(PortalGradeSync.Outcome.UNCHANGED);
+        verify(store).updateGrades(eq(7L), sealedFingerprintOf(grades),
+                argThat(json -> json.startsWith("v1:") && !json.contains("자료구조")), eq(NOW));
+        verify(notifier, never()).changed(anyLong());
+    }
+
+    @Test
     void 처음_확인한_성적은_저장만_하고_알리지_않는다() {
         PortalGrades grades = new PortalGrades(List.of(grade("자료구조", "비공개", "비공개")));
         stubFetched(grades);
@@ -120,7 +149,7 @@ class PortalGradeSyncTest {
         PortalGradeSync.Outcome outcome = sync.check(connection(null, null));
 
         assertThat(outcome).isEqualTo(PortalGradeSync.Outcome.FIRST);
-        verify(store).updateGrades(eq(7L), eq(detector.fingerprint(grades)), anyString(), eq(NOW));
+        verify(store).updateGrades(eq(7L), sealedFingerprintOf(grades), anyString(), eq(NOW));
         verify(notifier, never()).changed(anyLong());
     }
 
@@ -134,7 +163,7 @@ class PortalGradeSyncTest {
 
         assertThat(outcome).isEqualTo(PortalGradeSync.Outcome.CHANGED);
         verify(notifier).published(7L, 1);
-        verify(store).updateGrades(eq(7L), eq(detector.fingerprint(after)), anyString(), eq(NOW));
+        verify(store).updateGrades(eq(7L), sealedFingerprintOf(after), anyString(), eq(NOW));
     }
 
     @Test
