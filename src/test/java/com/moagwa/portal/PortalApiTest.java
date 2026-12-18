@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -148,6 +149,24 @@ class PortalApiTest {
         assertThat(connectionRow(student).get("status")).isEqualTo("AUTH_FAILED");
         mvc.perform(get("/api/portal/status").header("Authorization", token(student)))
                 .andExpect(jsonPath("$.status").value("AUTH_FAILED"));
+    }
+
+    @Test
+    void 연동에서도_로그인_실패가_쌓이면_학교_계정이_잠기기_전에_막는다() throws Exception {
+        when(portal.login(anyString(), anyString())).thenThrow(
+                new PortalAuthException(PortalAuthException.Reason.INVALID_CREDENTIALS, "비밀번호 불일치"));
+        String victim = "v" + tag;
+
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(post("/api/portal/connect").header("Authorization", token(student))
+                            .contentType(MediaType.APPLICATION_JSON).content(connectBody(victim, "wrong" + i)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/portal/connect").header("Authorization", token(student))
+                        .contentType(MediaType.APPLICATION_JSON).content(connectBody(victim, "wrong3")))
+                .andExpect(status().isTooManyRequests());
+
+        verify(portal, times(3)).login(anyString(), anyString());
     }
 
     @Test

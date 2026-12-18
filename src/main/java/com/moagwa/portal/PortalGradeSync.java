@@ -138,6 +138,8 @@ public class PortalGradeSync {
             return Outcome.AUTH_FAILED;
         } catch (PortalUnreachableException e) {
             log.warn("포털 로그인 실패(다음 주기 재시도, user {}): {}", userId, e.getMessage());
+            // 확인 시각을 남겨 batch 맨 뒤로 보냄(계속 실패하는 계정이 앞자리를 차지해 다른 학생 확인이 밀리는 것 방지)
+            store.touchChecked(userId, now);
             return Outcome.FAILED;
         }
         return compare(connection, session);
@@ -162,6 +164,7 @@ public class PortalGradeSync {
             return Outcome.AUTH_FAILED;
         } catch (PortalUnreachableException e) {
             log.warn("성적 화면 요청 실패(다음 주기 재시도, user {}): {}", userId, e.getMessage());
+            store.touchChecked(userId, now);
             return Outcome.FAILED;
         }
 
