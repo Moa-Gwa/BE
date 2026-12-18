@@ -3,6 +3,10 @@ package com.moagwa.portal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,12 +43,15 @@ public class PortalGradeSync {
     private final GradeAlertNotifier notifier;
     private final Clock clock;
     private final int batchSize;
+    /** 동시에 확인하는 계정 수. 학교 포털 부하와 차단 위험을 고려해 작게 유지 */
+    private final int concurrency;
     private final AtomicBoolean warnedUnconfigured = new AtomicBoolean();
 
     PortalGradeSync(PortalConnectionStore store, SecretEncryptor encryptor, PortalAuthClient authClient,
                     PortalGradeFetcher fetcher, GradeChangeDetector detector, PortalGradesCodec codec,
                     GradeAlertNotifier notifier, Clock clock,
-                    @Value("${moagwa.portal.batch-size:20}") int batchSize) {
+                    @Value("${moagwa.portal.batch-size:20}") int batchSize,
+                    @Value("${moagwa.portal.concurrency:3}") int concurrency) {
         this.store = store;
         this.encryptor = encryptor;
         this.authClient = authClient;
@@ -54,6 +61,7 @@ public class PortalGradeSync {
         this.notifier = notifier;
         this.clock = clock;
         this.batchSize = batchSize;
+        this.concurrency = Math.max(1, concurrency);
     }
 
     public Summary checkAll() {
@@ -69,19 +77,39 @@ public class PortalGradeSync {
         int skipped = 0;
         int failed = 0;
         List<PortalConnectionStore.PortalConnection> targets = store.active(batchSize);
-        for (PortalConnectionStore.PortalConnection connection : targets) {
-            switch (check(connection)) {
-                case CHANGED -> changed++;
-                case AUTH_FAILED -> authFailed++;
-                case SKIPPED -> skipped++;
-                case FAILED -> failed++;
-                case UNCHANGED, FIRST -> { }
+        if (targets.isEmpty()) {
+            return new Summary(0, 0, 0, 0, 0);
+        }
+        // 오래 확인한 순서대로 concurrency명씩 동시에 확인(포털 응답 대기가 대부분이라 스레드 몇 개로 충분)
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(concurrency, targets.size()));
+        try {
+            List<Future<Outcome>> results = targets.stream().map(connection -> pool.submit(() -> check(connection)))
+                    .toList();
+            for (Future<Outcome> result : results) {
+                Outcome outcome;
+                try {
+                    outcome = result.get();
+                } catch (ExecutionException e) {
+                    // DB 오류 등 예상하지 못한 실패. 다른 계정 확인은 계속
+                    log.warn("포털 성적 확인 중 오류", e.getCause());
+                    outcome = Outcome.FAILED;
+                }
+                switch (outcome) {
+                    case CHANGED -> changed++;
+                    case AUTH_FAILED -> authFailed++;
+                    case SKIPPED -> skipped++;
+                    case FAILED -> failed++;
+                    case UNCHANGED, FIRST -> { }
+                }
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("포털 성적 확인 중단(서버 종료 등)");
+        } finally {
+            pool.shutdownNow();
         }
-        if (!targets.isEmpty()) {
-            log.info("포털 성적 확인: {}명 중 변경 {}명, 인증실패 {}명, 건너뜀 {}명, 오류 {}명",
-                    targets.size(), changed, authFailed, skipped, failed);
-        }
+        log.info("포털 성적 확인: {}명 중 변경 {}명, 인증실패 {}명, 건너뜀 {}명, 오류 {}명",
+                targets.size(), changed, authFailed, skipped, failed);
         return new Summary(targets.size(), changed, authFailed, skipped, failed);
     }
 

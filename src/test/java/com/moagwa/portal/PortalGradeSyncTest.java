@@ -44,7 +44,7 @@ class PortalGradeSyncTest {
         codec = new PortalGradesCodec(json);
         detector = new Sha256GradeChangeDetector(json);
         encryptor = new AesGcmSecretEncryptor(Base64.getEncoder().encodeToString(KEY));
-        sync = new PortalGradeSync(store, encryptor, authClient, fetcher, detector, codec, notifier, clock, 20);
+        sync = new PortalGradeSync(store, encryptor, authClient, fetcher, detector, codec, notifier, clock, 20, 3);
         session = new PortalSession(new PortalCookieJar());
         when(fetcher.configured()).thenReturn(true);
     }
@@ -66,10 +66,32 @@ class PortalGradeSyncTest {
     }
 
     @Test
+    void 정해진_수만큼_동시에_확인한다() {
+        // 세 계정의 로그인이 동시에 진행 중일 때만 모두 통과(차례로 확인하면 기다리다 시간 초과)
+        java.util.concurrent.CountDownLatch together = new java.util.concurrent.CountDownLatch(3);
+        java.util.concurrent.atomic.AtomicInteger overlapped = new java.util.concurrent.atomic.AtomicInteger();
+        when(authClient.login(anyString(), anyString())).thenAnswer(invocation -> {
+            together.countDown();
+            if (together.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                overlapped.incrementAndGet();
+            }
+            throw new PortalUnreachableException("연결 실패");
+        });
+        when(store.active(20)).thenReturn(java.util.List.of(connection("a", null), connection("b", null),
+                connection("c", null)));
+
+        PortalGradeSync.Summary summary = sync.checkAll();
+
+        assertThat(summary.checked()).isEqualTo(3);
+        assertThat(summary.failed()).isEqualTo(3);
+        assertThat(overlapped.get()).isEqualTo(3);
+    }
+
+    @Test
     void 설정이_없으면_로그인을_시도하지_않는다() {
         when(fetcher.configured()).thenReturn(false);
         PortalGradeSync disabled = new PortalGradeSync(store, new AesGcmSecretEncryptor(""), authClient, fetcher,
-                detector, codec, notifier, clock, 20);
+                detector, codec, notifier, clock, 20, 3);
 
         assertThat(disabled.checkAll().checked()).isZero();
         verify(authClient, never()).login(anyString(), anyString());
