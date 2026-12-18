@@ -17,6 +17,9 @@ moagwa:
     enabled: ${INSTAGRAM_SNAPSHOT_IMPORT_ENABLED:true}
   verification:
     expose-code: true
+  portal:
+    # 로컬 개발 전용 키(저장소에 있어도 되는 값). 운영에서는 PORTAL_ENCRYPTION_KEY로 32바이트 키를 넣는다
+    encryption-key: ${PORTAL_ENCRYPTION_KEY:bW9hZ3dhLWxvY2FsLWRldi1vbmx5LXBvcnRhbC1rZXk=}
 
 springdoc:
   api-docs:
