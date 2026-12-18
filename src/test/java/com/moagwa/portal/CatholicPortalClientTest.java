@@ -250,6 +250,14 @@ class CatholicPortalClientTest {
     }
 
     @Test
+    void 같은_호스트의_http_주소는_https로_바꿔_요청한다() {
+        // 실제 포털: 로그인 중 http://uportal.catholic.ac.kr/portal/loginSuccess.do로 넘긴 뒤 다시 https로 돌려보냄
+        assertThat(PortalHttpClient.upgradeToHttps(
+                java.net.URI.create("http://uportal.catholic.ac.kr/portal/loginSuccess.do?a=1")))
+                .hasToString("https://uportal.catholic.ac.kr/portal/loginSuccess.do?a=1");
+    }
+
+    @Test
     void Secure_쿠키는_http_요청에_붙이지_않는다() {
         PortalCookieJar jar = new PortalCookieJar();
         jar.store(java.net.URI.create("https://uportal.catholic.ac.kr/sso/login"),
