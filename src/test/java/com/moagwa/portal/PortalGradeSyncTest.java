@@ -185,6 +185,8 @@ class PortalGradeSyncTest {
         assertThat(outcome).isEqualTo(PortalGradeSync.Outcome.FAILED);
         verify(store, never()).markAuthFailed(anyLong(), any());
         verify(notifier, never()).changed(anyLong());
+        // 계속 실패하는 계정이 다음 batch 앞자리를 차지하지 않게 확인 시각을 남김
+        verify(store).touchChecked(7L, NOW);
     }
 
     @Test

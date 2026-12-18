@@ -67,12 +67,11 @@ public class PortalService {
 
     /** 로그인 확인 후 암호화 저장. 성적 화면을 읽을 수 있으면 첫 스냅샷도 저장(알림 없음) */
     public Status connect(long userId, ConnectRequest request) {
-        requireEnabled();
-        String portalId = request.portalId().trim();
+        // 트리니티 로그인과 같은 실패 제한 적용(다른 학생 아이디로 반복 시도해 학교 계정을 잠그는 것 방지).
         // 재연동 실패 시 기존 연동의 자동 확인도 중단해 반복 로그인을 막음
-        PortalSession session = portalLogin(portalId, request.portalPassword(),
+        VerifiedAccount account = authenticate(request.portalId(), request.portalPassword(),
                 () -> store.find(userId).ifPresent(connection -> store.markAuthFailed(userId, clock.instant())));
-        save(userId, new VerifiedAccount(portalId, lookupHash(portalId), session), request.portalPassword());
+        save(userId, account, request.portalPassword());
         return status(userId);
     }
 
@@ -82,6 +81,10 @@ public class PortalService {
 
     /** 트리니티 로그인. 포털 로그인이 성공하면 재학생으로 보고 계정을 돌려줌. 실패가 쌓이면 학교 계정 잠금 전에 막음 */
     public VerifiedAccount authenticate(String rawPortalId, String password) {
+        return authenticate(rawPortalId, password, () -> { });
+    }
+
+    private VerifiedAccount authenticate(String rawPortalId, String password, Runnable onRejected) {
         requireEnabled();
         String portalId = rawPortalId.trim();
         String idHash = lookupHash(portalId);
@@ -100,6 +103,7 @@ public class PortalService {
             synchronized (loginFailures) {
                 loginFailures.computeIfAbsent(idHash, key -> new ArrayDeque<>()).addLast(clock.instant());
             }
+            onRejected.run();
         });
         synchronized (loginFailures) {
             loginFailures.remove(idHash);

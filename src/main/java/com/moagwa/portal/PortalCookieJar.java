@@ -32,7 +32,8 @@ public final class PortalCookieJar {
         boolean matches(URI uri) {
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
             boolean domainOk = hostOnly ? host.equals(domain) : host.equals(domain) || host.endsWith("." + domain);
-            if (!domainOk) {
+            // Secure 쿠키는 https 요청에만 붙임
+            if (!domainOk || secure && !"https".equalsIgnoreCase(uri.getScheme())) {
                 return false;
             }
             String requestPath = uri.getPath() == null || uri.getPath().isEmpty() ? "/" : uri.getPath();

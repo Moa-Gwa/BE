@@ -132,6 +132,10 @@ public class PortalHttpClient {
                 if (!"https".equalsIgnoreCase(next.getScheme()) && !"http".equalsIgnoreCase(next.getScheme())) {
                     throw new PortalUnreachableException("포털이 http(s)가 아닌 주소로 넘겼습니다.");
                 }
+                // https에서 http로 내려가면 세션 쿠키와 307/308의 로그인 본문이 평문으로 나가므로 거부
+                if ("https".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(next.getScheme())) {
+                    throw new PortalUnreachableException("포털이 암호화되지 않은 주소(http)로 넘겼습니다.");
+                }
                 uri = next;
                 continue;
             }
