@@ -168,13 +168,18 @@ public class PortalGradeSync {
             return Outcome.FAILED;
         }
 
-        GradeChangeDetector.Change change = detector.detect(connection.lastFingerprint(),
+        GradeChangeDetector.Change change = detector.detect(codec.openFingerprint(connection.lastFingerprint()),
                 codec.decode(connection.lastGradesJson()), grades);
         if (change.kind() == GradeChangeDetector.Change.Kind.UNCHANGED) {
-            store.touchChecked(userId, now);
+            if (codec.sealed(connection.lastFingerprint()) && codec.sealed(connection.lastGradesJson())) {
+                store.touchChecked(userId, now);
+            } else {
+                // 암호화 도입 전에 평문으로 저장된 값은 그대로 암호화해 다시 저장
+                store.updateGrades(userId, codec.sealFingerprint(change.fingerprint()), codec.encode(grades.items()), now);
+            }
             return Outcome.UNCHANGED;
         }
-        store.updateGrades(userId, change.fingerprint(), codec.encode(grades.items()), now);
+        store.updateGrades(userId, codec.sealFingerprint(change.fingerprint()), codec.encode(grades.items()), now);
         if (change.kind() == GradeChangeDetector.Change.Kind.FIRST) {
             return Outcome.FIRST;
         }
