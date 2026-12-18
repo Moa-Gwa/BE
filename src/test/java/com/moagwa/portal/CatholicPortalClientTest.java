@@ -250,6 +250,16 @@ class CatholicPortalClientTest {
     }
 
     @Test
+    void Secure_쿠키는_http_요청에_붙이지_않는다() {
+        PortalCookieJar jar = new PortalCookieJar();
+        jar.store(java.net.URI.create("https://uportal.catholic.ac.kr/sso/login"),
+                List.of("SESSION_SSO=s1; Domain=.catholic.ac.kr; Path=/; Secure"));
+
+        assertThat(jar.header(java.net.URI.create("https://uportal.catholic.ac.kr/portal"))).contains("SESSION_SSO=s1");
+        assertThat(jar.header(java.net.URI.create("http://uportal.catholic.ac.kr/portal"))).isNull();
+    }
+
+    @Test
     void 화면의_숨은_입력값을_폼에서_뽑는다() {
         Map<String, String> fields = CatholicPortalClient.hiddenFormFields(LOGIN_FORM);
 
