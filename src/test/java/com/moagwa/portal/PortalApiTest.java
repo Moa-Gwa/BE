@@ -259,7 +259,7 @@ class PortalApiTest {
                 applicationContext.getBean(GradeChangeDetector.class),
                 applicationContext.getBean(PortalGradesCodec.class),
                 applicationContext.getBean(GradeAlertNotifier.class),
-                applicationContext.getBean(java.time.Clock.class), 100);
+                applicationContext.getBean(java.time.Clock.class), 100, 3);
         PortalConnectionStore.PortalConnection connection = applicationContext
                 .getBean(PortalConnectionStore.class).find(student.getId()).orElseThrow();
 
