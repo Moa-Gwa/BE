@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -38,6 +39,12 @@ public class PortalService {
     private static final int LOGIN_FAILURE_LIMIT = 3;
     private static final Duration LOGIN_FAILURE_WINDOW = Duration.ofMinutes(30);
 
+    /** 신규 트리니티 연동 일시 중단 안내. 가톨릭대 uCUPS 통합ID 이용약관 제20조 제2항 확인 전까지 */
+    static final String NEW_CONNECTION_PAUSED_MESSAGE =
+            "학교 측 확인 전까지 신규 트리니티 연동을 일시 중단했어요. 이미 연동한 계정은 내 정보에서 언제든 연동을 해제할 수 있어요.";
+    static final String NEW_CONNECTION_PAUSED_DISCONNECTED_MESSAGE =
+            "학교 측 공식 확인 전까지 신규 트리니티 연동을 일시 중단했어요.";
+
     private final PortalConnectionStore store;
     private final SecretEncryptor encryptor;
     private final PortalAuthClient authClient;
@@ -45,12 +52,14 @@ public class PortalService {
     private final PortalGradesCodec codec;
     private final PortalGradeSync sync;
     private final Clock clock;
+    /** 신규 연동 허용 여부. 기본은 중단(false)이며 학교 측 확인으로 재개할 때만 켬 */
+    private final boolean newConnectionEnabled;
     // shortcut: 실패 기록은 서버 메모리(BE 1대 기준). 재시작하면 초기화되고 BE를 여러 대로 늘리면 DB나 Redis로 옮겨야 함
     private final Map<String, Deque<Instant>> loginFailures = new HashMap<>();
 
     PortalService(PortalConnectionStore store, SecretEncryptor encryptor, PortalAuthClient authClient,
                   PortalGradeFetcher fetcher, PortalGradesCodec codec, PortalGradeSync sync,
-                  Clock clock) {
+                  Clock clock, @Value("${moagwa.portal.new-connection-enabled:false}") boolean newConnectionEnabled) {
         this.store = store;
         this.encryptor = encryptor;
         this.authClient = authClient;
@@ -58,6 +67,7 @@ public class PortalService {
         this.codec = codec;
         this.sync = sync;
         this.clock = clock;
+        this.newConnectionEnabled = newConnectionEnabled;
     }
 
     /** 기능 사용 가능 여부(암호화 키 설정 여부) */
@@ -67,6 +77,9 @@ public class PortalService {
 
     /** 로그인 확인 후 암호화 저장. 성적 화면을 읽을 수 있으면 첫 스냅샷도 저장(알림 없음) */
     public Status connect(long userId, ConnectRequest request) {
+        requireEnabled();
+        // 통합ID 이용약관(제20조 제2항) 확인 전까지 신규 연동·재연동을 받지 않음
+        requireNewConnectionAllowed();
         // 트리니티 로그인과 같은 실패 제한 적용(다른 학생 아이디로 반복 시도해 학교 계정을 잠그는 것 방지).
         // 재연동 실패 시 기존 연동의 자동 확인도 중단해 반복 로그인을 막음
         VerifiedAccount account = authenticate(request.portalId(), request.portalPassword(),
@@ -82,6 +95,20 @@ public class PortalService {
     /** 트리니티 로그인. 포털 로그인이 성공하면 재학생으로 보고 계정을 돌려줌. 실패가 쌓이면 학교 계정 잠금 전에 막음 */
     public VerifiedAccount authenticate(String rawPortalId, String password) {
         return authenticate(rawPortalId, password, () -> { });
+    }
+
+    /**
+     * 트리니티 로그인 전 신규 연동 차단 확인. 신규 연동이 중단된 동안에는 이미 연동한 포털 계정만 로그인 허용
+     * (기존 연동자는 계정에 로그인해 연동을 해제할 수 있어야 함)
+     */
+    public void requireConnectedAccount(String rawPortalId) {
+        requireEnabled();
+        if (newConnectionEnabled) {
+            return;
+        }
+        if (store.findUserIdByPortalIdHash(lookupHash(rawPortalId.trim())).isEmpty()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, NEW_CONNECTION_PAUSED_MESSAGE);
+        }
     }
 
     private VerifiedAccount authenticate(String rawPortalId, String password, Runnable onRejected) {
@@ -121,6 +148,10 @@ public class PortalService {
      * 다시 연동한 경우 기준점과 비교해 그 사이 바뀐 성적을 바로 알림. 성적을 못 읽어도 연동 자체는 성공
      */
     public void save(long userId, VerifiedAccount account, String password) {
+        // 저장 단계에서도 신규 연동 차단. 이미 연동한 계정의 갱신만 허용(로그인 경로 방어)
+        if (!newConnectionEnabled && store.find(userId).isEmpty()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, NEW_CONNECTION_PAUSED_MESSAGE);
+        }
         store.save(userId, account.idHash(), encryptor.encrypt(account.portalId()), encryptor.encrypt(password),
                 clock.instant());
         if (fetcher.configured()) {
@@ -151,11 +182,13 @@ public class PortalService {
 
     public Status status(long userId) {
         if (!enabled()) {
-            return new Status("DISABLED", null, null, null, 0, false, "포털 연동 기능이 아직 켜지지 않았어요.");
+            return new Status("DISABLED", null, null, null, 0, false, !newConnectionEnabled,
+                    "포털 연동 기능이 아직 켜지지 않았어요.");
         }
         return store.find(userId).map(this::toStatus).orElseGet(() -> new Status("DISCONNECTED",
-                null, null, null, 0, fetcher.configured(),
-                "포털 계정을 연동하면 성적이 입력될 때 알림을 보내 드려요."));
+                null, null, null, 0, fetcher.configured(), !newConnectionEnabled,
+                newConnectionEnabled ? "포털 계정을 연동하면 성적이 입력될 때 알림을 보내 드려요."
+                        : NEW_CONNECTION_PAUSED_DISCONNECTED_MESSAGE));
     }
 
     public Grades grades(long userId) {
@@ -178,16 +211,16 @@ public class PortalService {
         } catch (PortalCryptoException e) {
             log.warn("포털 계정을 복호화하지 못했습니다(user {}). 재연동 필요", connection.userId());
             return new Status(PortalConnectionStore.AUTH_FAILED, null, connection.lastCheckedAt(),
-                    connection.createdAt(), 0, fetcher.configured(),
+                    connection.createdAt(), 0, fetcher.configured(), !newConnectionEnabled,
                     "저장된 포털 계정을 읽지 못했어요. 다시 연동해 주세요.");
         }
         if (PortalConnectionStore.AUTH_FAILED.equals(connection.status())) {
             return new Status(PortalConnectionStore.AUTH_FAILED, maskedId, connection.lastCheckedAt(),
-                    connection.createdAt(), gradeCount, fetcher.configured(),
+                    connection.createdAt(), gradeCount, fetcher.configured(), !newConnectionEnabled,
                     "포털 로그인에 실패해 자동 확인을 멈췄어요. 비밀번호를 확인한 뒤 다시 연동해 주세요.");
         }
         return new Status(PortalConnectionStore.ACTIVE, maskedId, connection.lastCheckedAt(),
-                connection.createdAt(), gradeCount, fetcher.configured(),
+                connection.createdAt(), gradeCount, fetcher.configured(), !newConnectionEnabled,
                 fetcher.configured() ? "성적이 바뀌면 알려 드려요."
                         : "연동은 확인했지만 성적 화면 주소가 아직 설정되지 않아 알림은 보내지 않아요.");
     }
@@ -206,6 +239,12 @@ public class PortalService {
     private void requireEnabled() {
         if (!enabled()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "포털 연동 기능이 아직 켜지지 않았어요.");
+        }
+    }
+
+    private void requireNewConnectionAllowed() {
+        if (!newConnectionEnabled) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, NEW_CONNECTION_PAUSED_MESSAGE);
         }
     }
 }

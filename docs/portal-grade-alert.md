@@ -23,6 +23,17 @@
 2. `PortalGradeScheduler` — 기본 1시간마다 ACTIVE 연동을 한 명씩 확인한다. 성적 해시가 달라지면 푸시를 보낸다.
 3. `DELETE /api/portal/disconnect` — 암호화한 아이디·비밀번호와 저장한 성적을 즉시 지운다(회원 탈퇴 시에도 함께 지워진다).
 
+## 신규 연동 일시 중단
+
+가톨릭대 uCUPS 통합ID 이용약관 제20조 제2항(통합ID·비밀번호 제3자 이용 금지) 확인 전까지 신규 트리니티 연동을
+일시 중단한다(`moagwa.portal.new-connection-enabled=false`, 기본값).
+
+- `POST /api/portal/connect` — 503과 일시 중단 안내로 거부(연동·재연동 모두 차단). 포털 로그인도 시도하지 않는다.
+- `POST /api/auth/portal` — 아직 연동하지 않은 포털 아이디는 503으로 거부하고 계정을 만들지 않는다. 이미 연동한 계정은 그대로 로그인할 수 있다.
+- `GET /api/portal/status` — 응답의 `newConnectionPaused`가 `true`.
+- 기존 연동의 상태·성적 조회, `DELETE /api/portal/disconnect`, 주기 확인은 그대로 동작한다.
+- 재개 시 환경변수 `PORTAL_NEW_CONNECTION_ENABLED=true`로 켠다.
+
 ## 저장하는 값
 
 | 컬럼 | 내용 |
@@ -37,6 +48,7 @@
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `PORTAL_ENCRYPTION_KEY` | 없음 | **필수.** Base64 32바이트 또는 hex 64자. 없으면 포털 연동 API는 503, 스케줄러는 아무 것도 하지 않는다 |
+| `PORTAL_NEW_CONNECTION_ENABLED` | `false` | 신규 트리니티 연동 허용 여부. `false`면 `POST /api/portal/connect`와 연동 안 된 포털 아이디의 `POST /api/auth/portal`이 503 |
 | `PORTAL_GRADES_URL` | 없음 | 로그인 뒤 성적 화면 주소. 비어 있으면 성적 수집·알림을 건너뛴다 |
 | `PORTAL_LOGIN_URL` | `https://uportal.catholic.ac.kr/sso/jsp/sso/ip/login_form.jsp` | 통합인증 로그인 화면 |
 | `PORTAL_LOGIN_ACTION_URL` | `https://uportal.catholic.ac.kr/sso/processAuthnResponse.do` | 로그인 폼을 받는 주소 |

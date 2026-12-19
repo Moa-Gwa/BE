@@ -33,6 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(properties = {
         "moagwa.portal.encryption-key=bW9hZ3dhLWxvY2FsLWRldi1vbmx5LXBvcnRhbC1rZXk=",
         "moagwa.portal.grades-url=https://uportal.catholic.ac.kr/portal/grade",
+        // 이 테스트는 연동 중단 이전 동작(연동·조회·해제 본체)을 검증. 중단 모드는 PortalNewConnectionPausedTest
+        "moagwa.portal.new-connection-enabled=true",
         // 테스트 중에 스케줄러가 끼어들지 않게 확인 주기를 멀리 둔다
         "moagwa.portal.check-interval=PT24H",
         "moagwa.portal.initial-delay=PT24H"})
