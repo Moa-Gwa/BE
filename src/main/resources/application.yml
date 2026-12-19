@@ -58,6 +58,9 @@ moagwa:
   portal:
     # 포털 계정 암호화 키(Base64 32바이트 또는 hex 64자). 비어 있으면 포털 연동 기능이 꺼진다(키 없이 임시 키를 쓰지 않음)
     encryption-key: ${PORTAL_ENCRYPTION_KEY:}
+    # 신규 트리니티 연동 허용 여부. 가톨릭대 uCUPS 통합ID 이용약관 제20조 제2항(제3자 이용 금지) 확인 전까지 기본 중단
+    # false면 POST /api/portal/connect와 연동 안 된 포털 아이디의 POST /api/auth/portal이 503. 기존 연동의 조회·해제·트리니티 로그인은 유지
+    new-connection-enabled: ${PORTAL_NEW_CONNECTION_ENABLED:false}
     # 통합인증 로그인 화면과 폼 전송 주소. 주소 변경 시 환경변수로 대체
     login-url: ${PORTAL_LOGIN_URL:https://uportal.catholic.ac.kr/sso/jsp/sso/ip/login_form.jsp}
     login-action-url: ${PORTAL_LOGIN_ACTION_URL:https://uportal.catholic.ac.kr/sso/processAuthnResponse.do}

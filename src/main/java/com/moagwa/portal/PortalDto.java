@@ -26,9 +26,10 @@ public final class PortalDto {
      * @param portalId     연동한 포털 아이디(가운데를 가린 값). 연동하지 않았으면 null
      * @param gradeCount   마지막으로 확인한 성적 건수
      * @param gradesEnabled 성적 자동 확인(수집)까지 켜져 있는지. false면 로그인만 확인하고 알림은 보내지 않는다
+     * @param newConnectionPaused 신규 트리니티 연동 일시 중단 여부. true면 연동·재연동을 받지 않고 기존 연동의 조회·해제만 허용
      */
     public record Status(String status, String portalId, Instant lastCheckedAt, Instant connectedAt,
-                         int gradeCount, boolean gradesEnabled, String message) {
+                         int gradeCount, boolean gradesEnabled, boolean newConnectionPaused, String message) {
     }
 
     /**
