@@ -49,13 +49,14 @@ class PortalApiContractTest {
     void 연동_상태를_돌려준다() throws Exception {
         when(service.status(7L)).thenReturn(new PortalDto.Status("ACTIVE", "2021**34",
                 Instant.parse("2026-12-14T03:00:00Z"), Instant.parse("2026-12-01T00:00:00Z"), 2, true,
-                "성적이 바뀌면 알려 드려요."));
+                true, "성적이 바뀌면 알려 드려요."));
 
         mvc.perform(get("/api/portal/status").with(student())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.portalId").value("2021**34"))
                 .andExpect(jsonPath("$.gradeCount").value(2))
-                .andExpect(jsonPath("$.gradesEnabled").value(true));
+                .andExpect(jsonPath("$.gradesEnabled").value(true))
+                .andExpect(jsonPath("$.newConnectionPaused").value(true));
     }
 
     @Test
@@ -71,7 +72,7 @@ class PortalApiContractTest {
     @Test
     void 연동_성공_응답에는_비밀번호가_없다() throws Exception {
         when(service.connect(eq(7L), any())).thenReturn(new PortalDto.Status("ACTIVE", "2021**34",
-                null, Instant.parse("2026-12-14T03:00:00Z"), 0, false, null));
+                null, Instant.parse("2026-12-14T03:00:00Z"), 0, false, false, null));
 
         mvc.perform(post("/api/portal/connect").with(student()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -120,6 +121,18 @@ class PortalApiContractTest {
                         .content("{\"portalId\":\"20211234\",\"portalPassword\":\"pw-1234\"}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message").value("포털 연동 기능이 아직 켜지지 않았어요."));
+    }
+
+    @Test
+    void 신규_연동이_중단된_서버는_연동_요청에_503과_안내로_답한다() throws Exception {
+        when(service.connect(eq(7L), any())).thenThrow(new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                PortalService.NEW_CONNECTION_PAUSED_MESSAGE));
+
+        mvc.perform(post("/api/portal/connect").with(student()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"portalId\":\"20211234\",\"portalPassword\":\"pw-1234\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value(PortalService.NEW_CONNECTION_PAUSED_MESSAGE));
     }
 
     @Test
