@@ -3,6 +3,7 @@ package com.moagwa.portal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,13 @@ class PortalGradesCodecTest {
         String stored = codec.encode(List.of(grade("GRC2101", "자료구조")));
 
         // DB 조회만으로는 과목명과 성적이 보이지 않음
-        assertThat(stored).startsWith("v1:").doesNotContain("자료구조", "A+", "GRC2101");
+        assertThat(stored).startsWith("v1:").doesNotContain("자료구조", "GRC2101");
+        // "A+"는 Base64 알파벳과 겹치는 2글자라 저장 문자열에서 우연히 일치할 수 있으므로
+        // 접두어를 뗀 암호문 바이트에서 평문 JSON 조각이 드러나지 않는지로 확인
+        String cipherText = new String(
+                Base64.getDecoder().decode(stored.substring("v1:".length())), StandardCharsets.UTF_8);
+        assertThat(cipherText).doesNotContain(
+                "\"courseCode\":\"GRC2101\"", "\"courseName\":\"자료구조\"", "\"grade\":\"A+\"");
         assertThat(codec.sealFingerprint("abc")).startsWith("v1:").isNotEqualTo("abc");
         assertThat(codec.openFingerprint(codec.sealFingerprint("abc"))).isEqualTo("abc");
         assertThat(codec.sealed(stored)).isTrue();
