@@ -44,8 +44,12 @@ class PushSender {
                 : "FCM push disabled (set FIREBASE_CREDENTIALS_PATH to enable)");
     }
 
+    /**
+     * 커밋 이후 발송. 활성 트랜잭션이 없으면 커밋 시점이 없어 이벤트가 버려지므로 fallbackExecution으로 즉시 실행
+     * (스케줄러의 성적 확인은 트랜잭션 밖에서 발행)
+     */
     @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onPushRequested(PushRequested e) {
         FirebaseMessaging messaging = firebase.getIfAvailable();
         if (messaging == null || e.userIds().isEmpty()) {
