@@ -18,6 +18,11 @@ public interface PortalConnectionStore {
     record PortalConnection(long userId, String encryptedPortalId, String encryptedPortalPw, String status,
                             String lastFingerprint, String lastGradesJson, Instant lastCheckedAt,
                             Instant createdAt) {
+
+        /** 보관 기간이 지나 저장한 계정 정보를 지운 연동인지 */
+        boolean erased() {
+            return encryptedPortalPw.isEmpty();
+        }
     }
 
     Optional<PortalConnection> find(long userId);
@@ -33,6 +38,12 @@ public interface PortalConnectionStore {
 
     /** 로그인 거부 상태로 전환. 저장값은 남겨 두고 자동 로그인만 중단 */
     void markAuthFailed(long userId, Instant now);
+
+    /**
+     * failedBefore 이전에 로그인이 거부된 뒤 그대로인 연동의 아이디, 비밀번호, 성적 삭제. 지운 건수 반환.
+     * 행과 검색용 해시는 유지(신규 연동 중단 중에도 학생이 트리니티 로그인으로 복구할 수 있어야 함)
+     */
+    int eraseAuthFailed(Instant failedBefore);
 
     /** 성적 변화 없음. 확인 시각만 갱신 */
     void touchChecked(long userId, Instant now);

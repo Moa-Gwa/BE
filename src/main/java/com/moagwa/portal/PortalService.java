@@ -204,6 +204,11 @@ public class PortalService {
     }
 
     private Status toStatus(PortalConnectionStore.PortalConnection connection) {
+        if (connection.erased()) {
+            return new Status(PortalConnectionStore.AUTH_FAILED, null, connection.lastCheckedAt(),
+                    connection.createdAt(), 0, fetcher.configured(), !newConnectionEnabled,
+                    "로그인 실패 뒤 보관 기간이 지나 저장한 포털 계정과 성적을 지웠어요. 다시 연동해 주세요.");
+        }
         int gradeCount = codec.decode(connection.lastGradesJson()).size();
         String maskedId;
         try {

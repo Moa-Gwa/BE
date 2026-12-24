@@ -71,6 +71,16 @@ public class JdbcPortalConnectionStore implements PortalConnectionStore {
     }
 
     @Override
+    public int eraseAuthFailed(Instant failedBefore) {
+        // AUTH_FAILED 행의 updated_at은 거부된 시각(주기 확인 대상이 아니라 이후 갱신되지 않음)
+        return jdbc.update("""
+                UPDATE portal_connections
+                   SET encrypted_portal_id = '', encrypted_portal_pw = '', last_grade_hash = NULL, last_grades_json = NULL
+                 WHERE status = 'AUTH_FAILED' AND updated_at < :before AND encrypted_portal_pw <> ''""",
+                new MapSqlParameterSource("before", Timestamp.from(failedBefore)));
+    }
+
+    @Override
     public void touchChecked(long userId, Instant now) {
         jdbc.update("UPDATE portal_connections SET last_checked_at = :now, updated_at = :now WHERE user_id = :u",
                 new MapSqlParameterSource().addValue("u", userId).addValue("now", Timestamp.from(now)));
