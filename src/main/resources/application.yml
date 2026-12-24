@@ -73,6 +73,8 @@ moagwa:
     batch-size: ${PORTAL_BATCH_SIZE:20}
     # 동시에 확인하는 학생 수. 한 명 약 3.5초, 포털 요청 9번이라 3명이면 포털 요청 초당 약 7번
     concurrency: ${PORTAL_CONCURRENCY:3}
+    # 로그인이 거부된 연동의 아이디, 비밀번호, 성적 보관 기간(ISO-8601). 지나면 자동 삭제
+    auth-failed-retention: ${PORTAL_AUTH_FAILED_RETENTION:P30D}
     # 포털 요청 타임아웃. 로그인 화면 지연 시 요청 스레드 점유 최소화를 위한 짧은 값
     connect-timeout: ${PORTAL_CONNECT_TIMEOUT:PT5S}
     request-timeout: ${PORTAL_REQUEST_TIMEOUT:PT30S}

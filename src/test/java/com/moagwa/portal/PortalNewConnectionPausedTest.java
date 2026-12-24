@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.user.User;
 import com.moagwa.user.UserRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
@@ -60,6 +61,7 @@ class PortalNewConnectionPausedTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PortalConnectionStore store;
     @Autowired SecretEncryptor encryptor;
+    @Autowired PortalGradeScheduler scheduler;
 
     private User student;
     private String tag;
@@ -167,6 +169,52 @@ class PortalNewConnectionPausedTest {
         mvc.perform(get("/api/portal/status").header("Authorization", token(student)))
                 .andExpect(jsonPath("$.status").value("DISCONNECTED"))
                 .andExpect(jsonPath("$.newConnectionPaused").value(true));
+    }
+
+    private Map<String, Object> connectionRow(User user) {
+        return jdbc.queryForMap("SELECT * FROM portal_connections WHERE user_id = ?", user.getId());
+    }
+
+    @Test
+    void 로그인이_거부되고_30일이_지나면_계정_정보와_성적을_지우고_다시_로그인하면_복구된다() throws Exception {
+        String portalId = "x" + tag;
+        seedConnection(student, portalId, "old-pw");
+        store.updateGrades(student.getId(), encryptor.encrypt("fingerprint"), encryptor.encrypt("[]"), Instant.now());
+        store.markAuthFailed(student.getId(), Instant.now().minus(Duration.ofDays(31)));
+
+        scheduler.tick();
+
+        assertThat(connectionRow(student)).containsEntry("encrypted_portal_id", "")
+                .containsEntry("encrypted_portal_pw", "").containsEntry("last_grade_hash", null)
+                .containsEntry("last_grades_json", null).containsEntry("status", "AUTH_FAILED");
+        mvc.perform(get("/api/portal/status").header("Authorization", token(student)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AUTH_FAILED"))
+                .andExpect(jsonPath("$.portalId").doesNotExist());
+        mvc.perform(get("/api/portal/grades").header("Authorization", token(student)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+
+        // 신규 연동 중단 중에도 자기 계정으로 로그인해 복구 가능
+        mvc.perform(post("/api/auth/portal").contentType(MediaType.APPLICATION_JSON).content(body(portalId, "new-pw")))
+                .andExpect(status().isOk());
+        assertThat(connectionRow(student)).containsEntry("status", "ACTIVE");
+        assertThat(encryptor.decrypt((String) connectionRow(student).get("encrypted_portal_pw"))).isEqualTo("new-pw");
+    }
+
+    @Test
+    void 보관_기간이_남았거나_정상인_연동은_지우지_않는다() {
+        User active = users.save(new User("DEV", "a-" + tag, "정상" + tag));
+        seedConnection(student, "r" + tag, "pw-1234");
+        store.markAuthFailed(student.getId(), Instant.now().minus(Duration.ofDays(29)));
+        seedConnection(active, "a" + tag, "pw-1234");
+        jdbc.update("UPDATE portal_connections SET updated_at = now() - interval '60 days' WHERE user_id = ?",
+                active.getId());
+
+        store.eraseAuthFailed(Instant.now().minus(Duration.ofDays(30)));
+
+        assertThat(encryptor.decrypt((String) connectionRow(student).get("encrypted_portal_pw"))).isEqualTo("pw-1234");
+        assertThat(encryptor.decrypt((String) connectionRow(active).get("encrypted_portal_pw"))).isEqualTo("pw-1234");
     }
 
     @Test
