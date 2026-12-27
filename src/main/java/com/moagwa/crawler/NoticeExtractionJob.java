@@ -77,8 +77,11 @@ class NoticeExtractionJob {
 
     /** 추출 전 공지를 최대 limit건 처리하고 성공한 수 반환 */
     int extractPending(int limit) {
-        List<String> categories = jdbc.queryForList("SELECT code FROM categories ORDER BY sort_order",
-                new MapSqlParameterSource(), String.class);
+        // 수집처 기본값으로만 붙는 카테고리(기숙사 관별)는 AI 분류 후보에서 뺌. 학교 공지에 잘못 붙지 않게
+        List<String> categories = jdbc.queryForList("""
+                SELECT code FROM categories
+                 WHERE code NOT IN (SELECT default_category FROM crawl_sources WHERE default_category IS NOT NULL)
+                 ORDER BY sort_order""", new MapSqlParameterSource(), String.class);
         int done = 0;
         for (Pending n : pending(limit)) {
             try {

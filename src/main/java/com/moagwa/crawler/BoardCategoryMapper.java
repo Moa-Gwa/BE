@@ -8,8 +8,9 @@ final class BoardCategoryMapper {
             Map.entry("학사", "ACADEMIC"),
             Map.entry("장학", "SCHOLARSHIP"), Map.entry("장학금", "SCHOLARSHIP"),
             Map.entry("복지", "WELFARE"), Map.entry("행사", "EVENT"),
-            Map.entry("간식", "SNACK"), Map.entry("제휴", "PARTNERSHIP"),
-            Map.entry("학생회비", "STUDENT_FEE"), Map.entry("모집", "RECRUIT"),
+            // 간식, 제휴는 복지로, 학생회비는 기타로 합침(V40)
+            Map.entry("간식", "WELFARE"), Map.entry("제휴", "WELFARE"),
+            Map.entry("학생회비", "ETC"), Map.entry("모집", "RECRUIT"),
             Map.entry("취창업", "CAREER"), Map.entry("취업", "CAREER"),
             Map.entry("창업", "CAREER"), Map.entry("취업·창업", "CAREER"),
             Map.entry("기타", "ETC"));

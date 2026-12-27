@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class BoardCategoryMapperTest {
     @ParameterizedTest
     @CsvSource({"학사,ACADEMIC", "장학,SCHOLARSHIP", "장학금,SCHOLARSHIP", "복지,WELFARE", "행사,EVENT",
-        "간식,SNACK", "제휴,PARTNERSHIP", "학생회비,STUDENT_FEE", "모집,RECRUIT", "취창업,CAREER",
+        "간식,WELFARE", "제휴,WELFARE", "학생회비,ETC", "모집,RECRUIT", "취창업,CAREER",
         "취업,CAREER", "창업,CAREER", "취업·창업,CAREER", "기타,ETC"})
     void mapsOnlyExplicitBoardLabels(String label, String code) {
         assertThat(BoardCategoryMapper.toCode(label)).isEqualTo(code);
