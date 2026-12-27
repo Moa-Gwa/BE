@@ -69,4 +69,20 @@ class CrawlerCategoryTest {
         assertThat(category(missing)).isNull();
         assertThat(notices.findBySourceAndExternalId(source.getId(), "104").orElseThrow().getCategory()).isEqualTo("EVENT");
     }
+
+    @Test void boardWithoutLabelsUsesSourceDefaultCategoryButKeepsExplicitLabel() throws Exception {
+        var org = orgs.save(new Organization("기본분류-" + UUID.randomUUID(), OrganizationType.UNIVERSITY));
+        var saved = sources.saveAndFlush(new CrawlSource("default-" + UUID.randomUUID(), org, url));
+        jdbc.update("UPDATE crawl_sources SET default_category = 'DORM_FRANCIS' WHERE id = ?", saved.getId());
+        source = sources.findById(saved.getId()).orElseThrow();
+        String list = "<table><tbody>" + row("201", null) + row("202", "장학") + "</tbody></table>";
+        when(fetcher.fetch(anyString())).thenAnswer(call -> {
+            String u = call.getArgument(0);
+            return Jsoup.parse(u.equals(url) ? list : "<div class='b-con-box'>본문</div>", u);
+        });
+
+        assertThat(crawler.crawlSource(source).status()).isEqualTo(CrawlStatus.SUCCESS);
+        assertThat(notices.findBySourceAndExternalId(source.getId(), "201").orElseThrow().getCategory()).isEqualTo("DORM_FRANCIS");
+        assertThat(notices.findBySourceAndExternalId(source.getId(), "202").orElseThrow().getCategory()).isEqualTo("SCHOLARSHIP");
+    }
 }

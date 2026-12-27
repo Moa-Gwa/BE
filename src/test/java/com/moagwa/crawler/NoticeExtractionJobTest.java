@@ -3,6 +3,7 @@ package com.moagwa.crawler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,6 +64,22 @@ class NoticeExtractionJobTest {
         c.applyContent("<p>" + body + "</p>", body);
         noticeId = crawled.save(c).getId();
         when(gemini.enabled()).thenReturn(true);
+    }
+
+    @Test
+    void categoriesAreNineWithEtcLastAndDormOnlyFromSourceDefault() throws Exception {
+        mvc.perform(get("/api/categories"))
+                .andExpect(jsonPath("$[*].code").value(org.hamcrest.Matchers.contains("ACADEMIC", "SCHOLARSHIP",
+                        "WELFARE", "EVENT", "RECRUIT", "CAREER", "DORM_STEPHEN", "DORM_FRANCIS", "ETC")))
+                .andExpect(jsonPath("$[2].name").value("복지"));
+        ObjectNode answer = json.createObjectNode().put("category", "WELFARE").put("confidence", "HIGH");
+        when(gemini.generateJson(anyString(), anyMap())).thenReturn(answer);
+        job.extractPending(1);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> schema = ArgumentCaptor.forClass(Map.class);
+        verify(gemini).generateJson(anyString(), schema.capture());
+        assertThat(schema.getValue().toString()).contains("WELFARE", "ETC").doesNotContain("DORM_");
     }
 
     @Test

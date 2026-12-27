@@ -110,7 +110,8 @@ public class CrawlerService {
             Optional<DetailContent> content = fetchDetail(source, item.url());
             CrawledNotice notice = new CrawledNotice(source, item.externalId(), item.title(), item.url(),
                     item.pinned(), publishedAt, now);
-            notice.assignCategory(BoardCategoryMapper.toCode(item.category()));
+            String code = BoardCategoryMapper.toCode(item.category());
+            notice.assignCategory(code != null ? code : source.getDefaultCategory());
             try {
                 persistence.saveNew(notice, content.orElse(null), !firstCrawl);
                 created++;

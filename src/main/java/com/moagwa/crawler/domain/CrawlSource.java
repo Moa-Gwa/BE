@@ -53,6 +53,10 @@ public class CrawlSource {
     @Column(name = "attachment_selector", nullable = false, length = 500)
     private String attachmentSelector = ".b-file-box a[href]";
 
+    /** 게시판에 분류 표시가 없을 때 붙이는 카테고리 코드(기숙사 게시판 등) */
+    @Column(name = "default_category", length = 30)
+    private String defaultCategory;
+
     @Column(nullable = false)
     private boolean enabled = true;
 
