@@ -29,6 +29,18 @@ public class NotificationService {
              %s)
             """;
 
+    /**
+     * 수집처 기본 카테고리(기숙사 관별)는 받는 사람을 고르는 카테고리라, 그 카테고리를 관심으로 고른 학생에게도 알림.
+     * 학교 공지의 주제 카테고리(학사, 장학 등)는 기존처럼 알림 대상에 넣지 않음
+     */
+    private static final String AUDIENCE_CATEGORY = """
+            OR EXISTS (SELECT 1 FROM crawled_notices cn
+                         JOIN crawl_sources cs ON cs.id = cn.source_id AND cs.default_category = cn.category
+                         JOIN categories c ON c.code = cn.category
+                         JOIN user_interests uc ON uc.user_id = u.id AND uc.kind = 'CATEGORY' AND uc.target_id = c.id
+                        WHERE cn.id = :nid)
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
 
@@ -83,7 +95,7 @@ public class NotificationService {
                   FROM users u
                   JOIN organizations o ON o.id = :org
                   LEFT JOIN notification_settings ns ON ns.user_id = u.id
-                 WHERE """ + MATCH.formatted("") + " AND COALESCE(ns.new_notice, TRUE)", p, "CRAWLED",
+                 WHERE """ + MATCH.formatted(AUDIENCE_CATEGORY) + " AND COALESCE(ns.new_notice, TRUE)", p, "CRAWLED",
                 e.noticeId(), e.title(), false);
     }
 

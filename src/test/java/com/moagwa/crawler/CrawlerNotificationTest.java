@@ -105,6 +105,33 @@ class CrawlerNotificationTest {
         assertThat(events.stream(CrawledNoticeCreatedEvent.class)).hasSize(1);
     }
 
+    @Test void dormitoryNoticeNotifiesStudentsWhoChoseItsHallCategoryOnly() throws Exception {
+        jdbc.update("UPDATE crawl_sources SET default_category = 'DORM_FRANCIS' WHERE id = ?", source.getId());
+        source = sources.findById(source.getId()).orElseThrow();
+        activeSource();
+        long hall = student(null);
+        long otherHall = student(null);
+        long topic = student(null);
+        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='DORM_FRANCIS'", hall);
+        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='DORM_STEPHEN'", otherHall);
+        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='DORM_FRANCIS'", muted);
+        site("1", "프란치스코관 점검 안내");
+        assertThat(crawler.crawlSource(source).newNotices()).isEqualTo(1);
+        assertThat(recipients(noticeId("1"))).containsExactlyInAnyOrder(primary, interested, hall)
+                .doesNotContain(otherHall, topic, muted, unrelated);
+    }
+
+    @Test void topicCategoryOfSchoolNoticeDoesNotAddRecipients() throws Exception {
+        activeSource();
+        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='SCHOLARSHIP'", unrelated);
+        doReturn(Jsoup.parse("<div class='b-con-box'>본문</div>")).when(fetcher).fetch(anyString());
+        doReturn(Jsoup.parse("<table><tbody><tr><td><a class='b-title' href='?articleNo=1'>장학 공지</a>"
+                + "<span class='b-cate'>장학</span></td><td class='b-date'>2026.11.16</td></tr></tbody></table>", source.getListUrl()))
+                .when(fetcher).fetch(source.getListUrl());
+        assertThat(crawler.crawlSource(source).newNotices()).isEqualTo(1);
+        assertThat(recipients(noticeId("1"))).containsExactlyInAnyOrder(primary, interested);
+    }
+
     @Test void firstAndRepeatedCrawlsDoNotNotifyAndOnlyTheNextNewNoticeDoes() throws Exception {
         site("1", "과거 공지");
         assertThat(crawler.crawlSource(source).newNotices()).isEqualTo(1);
