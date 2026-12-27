@@ -29,6 +29,15 @@ public class NotificationService {
              %s)
             """;
 
+    /** 학교 전체(대학) 수집 공지는 관심 카테고리가 맞는 학생에게도 알림. 피드의 나를 위한 공지와 같은 기준(기숙사 관별 카테고리 포함) */
+    private static final String CRAWLED_CATEGORY = """
+            OR (o.type = 'UNIVERSITY' AND EXISTS (
+                SELECT 1 FROM crawled_notices cn
+                  JOIN categories c ON c.code = cn.category
+                  JOIN user_interests uc ON uc.user_id = u.id AND uc.kind = 'CATEGORY' AND uc.target_id = c.id
+                 WHERE cn.id = :nid))
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
 
@@ -83,7 +92,7 @@ public class NotificationService {
                   FROM users u
                   JOIN organizations o ON o.id = :org
                   LEFT JOIN notification_settings ns ON ns.user_id = u.id
-                 WHERE """ + MATCH.formatted("") + " AND COALESCE(ns.new_notice, TRUE)", p, "CRAWLED",
+                 WHERE """ + MATCH.formatted(CRAWLED_CATEGORY) + " AND COALESCE(ns.new_notice, TRUE)", p, "CRAWLED",
                 e.noticeId(), e.title(), false);
     }
 
