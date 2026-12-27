@@ -20,17 +20,18 @@ class DormitorySourcesTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "dorm_stephen_notice|기숙사 스테파노관, 안드레아관|https://dorm.catholic.ac.kr/dormitory/board/comm_notice.do",
-        "dorm_stephen_checkin|기숙사 스테파노관, 안드레아관|https://dorm.catholic.ac.kr/dormitory/board/checkin-out_notice1.do",
-        "dorm_francis_notice|기숙사 프란치스코관|https://dorm.catholic.ac.kr/dormitory/board/comm_notice3.do",
-        "dorm_francis_checkin|기숙사 프란치스코관|https://dorm.catholic.ac.kr/dormitory/board/checkin-out_notice.do"
+        "dorm_stephen_notice|기숙사 스테파노관, 안드레아관|https://dorm.catholic.ac.kr/dormitory/board/comm_notice.do|DORM_STEPHEN",
+        "dorm_stephen_checkin|기숙사 스테파노관, 안드레아관|https://dorm.catholic.ac.kr/dormitory/board/checkin-out_notice1.do|DORM_STEPHEN",
+        "dorm_francis_notice|기숙사 프란치스코관|https://dorm.catholic.ac.kr/dormitory/board/comm_notice3.do|DORM_FRANCIS",
+        "dorm_francis_checkin|기숙사 프란치스코관|https://dorm.catholic.ac.kr/dormitory/board/checkin-out_notice.do|DORM_FRANCIS"
     })
-    void migrationRegistersDormitoryBoardsParsableWithDefaultSelectors(String code, String name, String url)
+    void migrationRegistersDormitoryBoardsParsableWithDefaultSelectors(String code, String name, String url, String category)
             throws Exception {
         var source = sources.findByCode(code).orElseThrow();
         assertThat(source.isEnabled()).isTrue();
         assertThat(source.isFirstCrawl()).isTrue();
         assertThat(source.getListUrl()).isEqualTo(url);
+        assertThat(source.getDefaultCategory()).isEqualTo(category);
         assertThat(source.getOrganization().getName()).isEqualTo(name);
         assertThat(source.getOrganization().getCollege()).isEqualTo("기숙사");
         assertThat(source.getOrganization().getType().name()).isEqualTo("UNIVERSITY");
