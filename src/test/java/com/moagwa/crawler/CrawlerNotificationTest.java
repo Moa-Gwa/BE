@@ -105,31 +105,55 @@ class CrawlerNotificationTest {
         assertThat(events.stream(CrawledNoticeCreatedEvent.class)).hasSize(1);
     }
 
-    @Test void dormitoryNoticeNotifiesStudentsWhoChoseItsHallCategoryOnly() throws Exception {
-        jdbc.update("UPDATE crawl_sources SET default_category = 'DORM_FRANCIS' WHERE id = ?", source.getId());
-        source = sources.findById(source.getId()).orElseThrow();
+    void universitySource(String defaultCategory) {
+        var org = organizations.saveAndFlush(new Organization("학교 알림 " + UUID.randomUUID(), OrganizationType.UNIVERSITY));
+        source = sources.saveAndFlush(new CrawlSource("school-" + UUID.randomUUID(), org, "https://school.example/school.do"));
+        if (defaultCategory != null) {
+            jdbc.update("UPDATE crawl_sources SET default_category = ? WHERE id = ?", defaultCategory, source.getId());
+            source = sources.findById(source.getId()).orElseThrow();
+        }
         activeSource();
-        long hall = student(null);
-        long otherHall = student(null);
-        long topic = student(null);
-        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='DORM_FRANCIS'", hall);
-        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='DORM_STEPHEN'", otherHall);
-        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='DORM_FRANCIS'", muted);
-        site("1", "프란치스코관 점검 안내");
-        assertThat(crawler.crawlSource(source).newNotices()).isEqualTo(1);
-        assertThat(recipients(noticeId("1"))).containsExactlyInAnyOrder(primary, interested, hall)
-                .doesNotContain(otherHall, topic, muted, unrelated);
+    }
+    long interestedIn(String category) {
+        long id = student(null);
+        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code=?", id, category);
+        return id;
+    }
+    void labeledSite(String id, String title, String label) throws IOException {
+        doReturn(Jsoup.parse("<div class='b-con-box'>본문</div>")).when(fetcher).fetch(anyString());
+        doReturn(Jsoup.parse("<table><tbody><tr><td><a class='b-title' href='?articleNo=" + id + "'>" + title + "</a>"
+                + (label == null ? "" : "<span class='b-cate'>" + label + "</span>")
+                + "</td><td class='b-date'>2026.11.16</td></tr></tbody></table>", source.getListUrl()))
+                .when(fetcher).fetch(source.getListUrl());
     }
 
-    @Test void topicCategoryOfSchoolNoticeDoesNotAddRecipients() throws Exception {
-        activeSource();
-        jdbc.update("INSERT INTO user_interests(user_id,kind,target_id) SELECT ?,'CATEGORY',id FROM categories WHERE code='SCHOLARSHIP'", unrelated);
-        doReturn(Jsoup.parse("<div class='b-con-box'>본문</div>")).when(fetcher).fetch(anyString());
-        doReturn(Jsoup.parse("<table><tbody><tr><td><a class='b-title' href='?articleNo=1'>장학 공지</a>"
-                + "<span class='b-cate'>장학</span></td><td class='b-date'>2026.11.16</td></tr></tbody></table>", source.getListUrl()))
-                .when(fetcher).fetch(source.getListUrl());
+    @Test void schoolNoticeNotifiesStudentsWithMatchingCategoryInterest() throws Exception {
+        universitySource(null);
+        long scholarship = interestedIn("SCHOLARSHIP");
+        long event = interestedIn("EVENT");
+        long mutedScholarship = interestedIn("SCHOLARSHIP");
+        jdbc.update("INSERT INTO notification_settings(user_id,new_notice) VALUES (?,false)", mutedScholarship);
+        labeledSite("1", "국가장학금 신청 안내", "장학");
         assertThat(crawler.crawlSource(source).newNotices()).isEqualTo(1);
-        assertThat(recipients(noticeId("1"))).containsExactlyInAnyOrder(primary, interested);
+        assertThat(recipients(noticeId("1"))).containsExactly(scholarship).doesNotContain(event, mutedScholarship);
+        assertThat(pushes.items).hasSize(1).first().satisfies(push -> assertThat(push.userIds()).containsExactly(scholarship));
+    }
+
+    @Test void dormitoryNoticeNotifiesOnlyStudentsWhoChoseThatHall() throws Exception {
+        universitySource("DORM_FRANCIS");
+        long hall = interestedIn("DORM_FRANCIS");
+        long otherHall = interestedIn("DORM_STEPHEN");
+        labeledSite("1", "프란치스코관 점검 안내", null);
+        assertThat(crawler.crawlSource(source).newNotices()).isEqualTo(1);
+        assertThat(recipients(noticeId("1"))).containsExactly(hall).doesNotContain(otherHall);
+    }
+
+    @Test void departmentNoticeCategoryDoesNotAddCategoryRecipients() throws Exception {
+        activeSource();
+        long scholarship = interestedIn("SCHOLARSHIP");
+        labeledSite("1", "학과 장학 공지", "장학");
+        assertThat(crawler.crawlSource(source).newNotices()).isEqualTo(1);
+        assertThat(recipients(noticeId("1"))).containsExactlyInAnyOrder(primary, interested).doesNotContain(scholarship);
     }
 
     @Test void firstAndRepeatedCrawlsDoNotNotifyAndOnlyTheNextNewNoticeDoes() throws Exception {

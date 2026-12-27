@@ -29,16 +29,13 @@ public class NotificationService {
              %s)
             """;
 
-    /**
-     * 수집처 기본 카테고리(기숙사 관별)는 받는 사람을 고르는 카테고리라, 그 카테고리를 관심으로 고른 학생에게도 알림.
-     * 학교 공지의 주제 카테고리(학사, 장학 등)는 기존처럼 알림 대상에 넣지 않음
-     */
-    private static final String AUDIENCE_CATEGORY = """
-            OR EXISTS (SELECT 1 FROM crawled_notices cn
-                         JOIN crawl_sources cs ON cs.id = cn.source_id AND cs.default_category = cn.category
-                         JOIN categories c ON c.code = cn.category
-                         JOIN user_interests uc ON uc.user_id = u.id AND uc.kind = 'CATEGORY' AND uc.target_id = c.id
-                        WHERE cn.id = :nid)
+    /** 학교 전체(대학) 수집 공지는 관심 카테고리가 맞는 학생에게도 알림. 피드의 나를 위한 공지와 같은 기준(기숙사 관별 카테고리 포함) */
+    private static final String CRAWLED_CATEGORY = """
+            OR (o.type = 'UNIVERSITY' AND EXISTS (
+                SELECT 1 FROM crawled_notices cn
+                  JOIN categories c ON c.code = cn.category
+                  JOIN user_interests uc ON uc.user_id = u.id AND uc.kind = 'CATEGORY' AND uc.target_id = c.id
+                 WHERE cn.id = :nid))
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -95,7 +92,7 @@ public class NotificationService {
                   FROM users u
                   JOIN organizations o ON o.id = :org
                   LEFT JOIN notification_settings ns ON ns.user_id = u.id
-                 WHERE """ + MATCH.formatted(AUDIENCE_CATEGORY) + " AND COALESCE(ns.new_notice, TRUE)", p, "CRAWLED",
+                 WHERE """ + MATCH.formatted(CRAWLED_CATEGORY) + " AND COALESCE(ns.new_notice, TRUE)", p, "CRAWLED",
                 e.noticeId(), e.title(), false);
     }
 
