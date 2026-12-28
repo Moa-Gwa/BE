@@ -1,7 +1,7 @@
 package com.moagwa.chatbot;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.crawler.CrawledNoticeCreatedEvent;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -119,7 +119,7 @@ class ChatbotNoticeSync {
     private byte[] payload(List<Notice> notices) {
         try {
             return json.writeValueAsBytes(Map.of("notices", notices));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

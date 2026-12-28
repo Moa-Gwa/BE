@@ -8,7 +8,7 @@
 백엔드를 실행하는 모든 컴퓨터 또는 서버에는 아래 환경이 필요하다.
 
 - Spring Boot용 Java 17
-- Node.js 20 이상
+- Node.js 24 이상
 - Playwright Chromium 브라우저
 - 환경변수로만 주입하는 크롤러 전용 인스타그램 계정의 `sessionid` 쿠키
 - 운영 환경에서 재배포 뒤에도 내려받은 이미지를 보존할 `uploads/` 영속 볼륨 또는 객체 스토리지

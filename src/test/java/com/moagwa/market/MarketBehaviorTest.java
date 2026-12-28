@@ -8,8 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.user.User;
 import com.moagwa.user.UserRepository;
@@ -23,7 +23,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -357,7 +357,7 @@ class MarketBehaviorTest {
     }
 
     private String sendCode(User student, String email) throws Exception {
-        return readBody(send(student, email).andExpect(status().isOk())).get("devCode").asText();
+        return readBody(send(student, email).andExpect(status().isOk())).get("devCode").asString();
     }
 
     private ResultActions confirm(User student, String code) throws Exception {

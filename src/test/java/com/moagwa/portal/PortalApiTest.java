@@ -13,18 +13,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.user.User;
 import com.moagwa.user.UserRepository;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -50,7 +51,7 @@ class PortalApiTest {
                 <td>미평가</td><td>이교수</td></tr></table>
             """;
 
-    @MockBean CatholicPortalClient portal;
+    @MockitoBean CatholicPortalClient portal;
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -150,7 +151,8 @@ class PortalApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content(connectBody("20211234", "changed")))
                 .andExpect(status().isUnauthorized());
 
-        assertThat(connectionRow(student).get("status")).isEqualTo("AUTH_FAILED");
+        assertThat(connectionRow(student)).containsEntry("status", "AUTH_FAILED")
+                .containsEntry("encrypted_portal_pw", "");
         mvc.perform(get("/api/portal/status").header("Authorization", token(student)))
                 .andExpect(jsonPath("$.status").value("AUTH_FAILED"));
     }
@@ -293,4 +295,14 @@ class PortalApiTest {
     }
 
     @Autowired org.springframework.context.ApplicationContext applicationContext;
+
+    /** 저장된 지문과 달라지면 모든 연동 학생에게 성적 변경으로 잘못 판정됨. JSON 라이브러리를 바꿀 때 회귀 확인용 */
+    @Test
+    void 운영_설정의_성적_지문은_이미_저장된_형식과_같다(@Autowired Sha256GradeChangeDetector detector) {
+        PortalGrades grades = new PortalGrades(List.of(new PortalGrades.Grade("2026-2학기", "GRC2101", "자료구조",
+                null, "전공필수", "3", "A+", "95", "평가완료", "김교수", "", "")));
+
+        assertThat(detector.fingerprint(grades))
+                .isEqualTo("e2b361dc5ec6c3a01e23485bc5586af0be06fd04e75f860d54a052d22919bec1");
+    }
 }

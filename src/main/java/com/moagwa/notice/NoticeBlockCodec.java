@@ -1,8 +1,8 @@
 package com.moagwa.notice;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,7 +16,7 @@ public class NoticeBlockCodec {
     public String toJson(List<NoticeBlock> blocks) {
         try {
             return mapper.writeValueAsString(blocks);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("cannot serialize notice blocks", e);
         }
     }
@@ -29,7 +29,7 @@ public class NoticeBlockCodec {
         try {
             return mapper.readValue(json, new TypeReference<>() {
             });
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return null; // a corrupt body falls back to description + images instead of failing the page
         }
     }

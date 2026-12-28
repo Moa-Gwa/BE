@@ -1,6 +1,6 @@
 package com.moagwa.market;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.moagwa.common.exception.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -46,8 +46,8 @@ class TossPaymentsClient {
     Payment confirm(String paymentKey, String orderId, long amount) {
         JsonNode body = call("/v1/payments/confirm", "confirm-" + orderId,
                 Map.of("paymentKey", paymentKey, "orderId", orderId, "amount", amount));
-        return new Payment(body.path("paymentKey").asText(), body.path("orderId").asText(),
-                body.path("status").asText(), body.path("totalAmount").asLong());
+        return new Payment(body.path("paymentKey").asString(""), body.path("orderId").asString(""),
+                body.path("status").asString(""), body.path("totalAmount").asLong(0));
     }
 
     /** 전액 취소(환불) */
@@ -66,8 +66,8 @@ class TossPaymentsClient {
             // 오류 본문: {code, message} 또는 {error: {code, message}}
             JsonNode error = e.getResponseBodyAs(JsonNode.class);
             JsonNode detail = error == null ? null : error.has("error") ? error.path("error") : error;
-            String code = detail == null ? "" : detail.path("code").asText();
-            String message = detail == null ? "" : detail.path("message").asText();
+            String code = detail == null ? "" : detail.path("code").asString("");
+            String message = detail == null ? "" : detail.path("message").asString("");
             log.warn("Toss payment API failed: path={} status={} code={}", path, e.getStatusCode().value(), code);
             // 카드 거절(400)·결제 시간 만료(404) 등 결제 자체의 실패만 사용자에게 사유 표시. 키·권한 오류는 내부 오류로 처리
             int status = e.getStatusCode().value();

@@ -1,7 +1,7 @@
 package com.moagwa.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -85,10 +85,10 @@ public class GeminiClient {
             }
             throw e;
         }
-        String text = response == null ? "" : response.at("/candidates/0/content/parts/0/text").asText("");
+        String text = response == null ? "" : response.at("/candidates/0/content/parts/0/text").asString("");
         if (text.isBlank()) {
             throw new IllegalStateException("Gemini returned no content: "
-                    + (response == null ? "null" : response.at("/candidates/0/finishReason").asText()));
+                    + (response == null ? "null" : response.at("/candidates/0/finishReason").asString("")));
         }
         try {
             return json.readTree(text);

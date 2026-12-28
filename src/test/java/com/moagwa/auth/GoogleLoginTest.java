@@ -16,9 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -28,7 +28,7 @@ class GoogleLoginTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
-    @MockBean FirebaseAuth firebaseAuth;
+    @MockitoBean FirebaseAuth firebaseAuth;
 
     private FirebaseToken token(String uid, String email, boolean verified, String provider, String name) {
         FirebaseToken t = mock(FirebaseToken.class);

@@ -35,16 +35,16 @@ class AdminSetupMailer {
         message.setTo(toEmail);
         message.setSubject("[모아과] 관리자 계정 설정");
         message.setText("""
-                모아과 단체 관리자 계정이 승인되었습니다.
+                모아과 단체 관리자 계정의 비밀번호 설정 링크입니다.
 
-                아래 링크에서 비밀번호를 설정해 주세요. (1시간 동안 유효)
+                아래 링크에서 새 비밀번호를 설정해 주세요. (1시간 동안 유효)
                 %s
                 """.formatted(setupLink));
         try {
             sender.send(message);
             return true;
         } catch (MailException e) {
-            // 호출한 승인 트랜잭션이 롤백되어 신청은 대기 상태로 남는다.
+            // 호출한 트랜잭션이 롤백되어 승인이나 새 링크 발급이 취소됨
             log.warn("관리자 계정 설정 메일 발송 실패: to={}", toEmail, e);
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "설정 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
         }

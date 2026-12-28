@@ -1,7 +1,7 @@
 package com.moagwa.portal;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -82,14 +82,14 @@ public class TrinityGradeFetcher implements PortalGradeFetcher {
         JsonNode search = readJson(loader.postJson(searchUrl, Map.of(), csrf, session).body());
         JsonNode current = search.path("initData").path("DS_CURR_CSBE030").path(0);
         Map<String, String> params = Map.of(
-                "campFg", current.path("campFg").asText(""),
-                "tlsnYyyy", current.path("yyyy").asText(""),
-                "tlsnShtm", current.path("shtmFg").asText(""),
+                "campFg", current.path("campFg").asString(""),
+                "tlsnYyyy", current.path("yyyy").asString(""),
+                "tlsnShtm", current.path("shtmFg").asString(""),
                 "stdNo", stdNo == null ? "" : stdNo.attr("value"));
         if (params.containsValue("")) {
             throw new PortalGradesUnavailableException("성적 조회 조건(학년도, 학기, 캠퍼스, 학번)을 찾지 못했습니다.");
         }
-        String term = current.path("yyyy").asText() + "-" + current.path("shtmFgNm").asText();
+        String term = current.path("yyyy").asString("") + "-" + current.path("shtmFgNm").asString("");
         return TrinityGradesJson.parse(json, loader.postJson(gradesJsonUrl, params, csrf, session).body(), term,
                 codeNames(search.path("codeMap").path("DS_POBT_FG")));
     }
@@ -97,7 +97,7 @@ public class TrinityGradeFetcher implements PortalGradeFetcher {
     private JsonNode readJson(String body) {
         try {
             return json.readTree(body == null ? "" : body);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new PortalGradesUnavailableException("성적 조회 조건 JSON을 읽지 못했습니다.");
         }
     }
@@ -105,7 +105,7 @@ public class TrinityGradeFetcher implements PortalGradeFetcher {
     /** 코드 목록({@code cdNo}, {@code data})을 코드→이름으로. 이수구분 코드(예: 44)를 이름으로 바꾸는 데 사용 */
     private static Map<String, String> codeNames(JsonNode codes) {
         Map<String, String> names = new HashMap<>();
-        codes.forEach(code -> names.put(code.path("cdNo").asText(), code.path("data").asText()));
+        codes.forEach(code -> names.put(code.path("cdNo").asString(""), code.path("data").asString("")));
         return names;
     }
 }

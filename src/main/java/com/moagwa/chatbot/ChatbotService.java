@@ -1,6 +1,6 @@
 package com.moagwa.chatbot;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.chatbot.ChatbotController.ChatRequest;
 import com.moagwa.chatbot.ChatbotController.FeedbackRequest;
 import com.moagwa.chatbot.ChatbotController.ResumeRequest;
@@ -179,7 +179,7 @@ class ChatbotService {
             } else if (line.startsWith("data:")) {
                 String data = line.substring(5).trim();
                 if (event.equals("clarify")) {
-                    String threadId = json.readTree(data).path("thread_id").asText("");
+                    String threadId = json.readTree(data).path("thread_id").asString("");
                     if (!threadId.isEmpty()) {
                         Instant now = clock.instant();
                         threads.values().removeIf(o -> o.expiresAt().isBefore(now));
@@ -204,7 +204,7 @@ class ChatbotService {
     private void sendError(SseEmitter emitter, String message) {
         try {
             send(emitter, "error", json.writeValueAsString(Map.of("code", "UPSTREAM", "message", message)));
-        } catch (ClientGoneException | IOException ignored) {
+        } catch (ClientGoneException ignored) {
             // 학생 연결이 이미 끊김
         }
     }
