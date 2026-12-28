@@ -1,6 +1,9 @@
 package com.moagwa.admin;
 
 import com.moagwa.auth.CurrentUser;
+import com.moagwa.auth.JwtService;
+import com.moagwa.auth.RefreshSessions;
+import com.moagwa.common.exception.ApiException;
 import com.moagwa.notice.DisplayStatus;
 import com.moagwa.notice.Notice;
 import com.moagwa.notice.NoticeStatus;
@@ -8,7 +11,9 @@ import com.moagwa.organization.Organization;
 import com.moagwa.organization.OrganizationRepository;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Clock;
@@ -23,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,6 +55,10 @@ class AdminController {
     private final UploadService uploads;
     private final OrganizationRepository organizations;
     private final Clock clock;
+    private final AdminRepository admins;
+    private final PasswordEncoder encoder;
+    private final JwtService jwt;
+    private final RefreshSessions refreshSessions;
 
     @GetMapping("/notices")
     List<AdminNoticeView> list(@RequestParam(defaultValue = "all") String tab,
@@ -145,6 +155,21 @@ class AdminController {
         return orgInfo(org);
     }
 
+    /** 다른 기기의 로그인은 모두 해제하고 현재 기기에는 새 세션을 발급함 */
+    @PutMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void changePassword(@Valid @RequestBody PasswordChange req, Authentication auth, HttpServletResponse response) {
+        Admin admin = admins.findById(CurrentUser.from(auth).id()).orElseThrow();
+        if (!encoder.matches(req.currentPassword(), admin.getPasswordHash())) {
+            throw ApiException.badRequest("현재 비밀번호가 올바르지 않습니다.");
+        }
+        admin.changePassword(encoder.encode(req.newPassword()));
+        refreshSessions.revokeAdmin(admin.getId());
+        boolean operator = auth.getAuthorities().stream().anyMatch(a -> "ROLE_OPERATOR".equals(a.getAuthority()));
+        refreshSessions.start(jwt.issueAdmin(admin.getId(), admin.getOrganization().getId(), operator), response);
+    }
+
     private static OrgInfo orgInfo(Organization o) {
         return new OrgInfo(o.getId(), o.getName(), o.getType().name(), o.getDescription(), o.getProfileImage(),
                 o.getExternalUrl(), o.isVerified());
@@ -153,6 +178,12 @@ class AdminController {
     record OrgUpdate(@Size(max = 2000) String description,
                      @Pattern(regexp = "^$|^(/uploads/[A-Za-z0-9._-]+|https://\\S+)$") String profileImage,
                      @Pattern(regexp = "^$|^https?://\\S+$") String externalUrl) {
+    }
+
+    record PasswordChange(
+            @NotBlank String currentPassword,
+            @NotBlank @Size(min = 10, max = 100, message = "비밀번호는 10자 이상 100자 이하로 입력해 주세요.")
+            String newPassword) {
     }
 
     @Schema(name = "AdminOrganization")
