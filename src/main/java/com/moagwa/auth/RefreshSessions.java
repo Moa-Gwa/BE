@@ -94,6 +94,11 @@ public class RefreshSessions {
         if (token != null) jdbc.update("DELETE FROM refresh_sessions WHERE token_hash = ?", hash(token));
     }
 
+    /** 비밀번호를 바꾼 관리자의 모든 기기 로그인 해제. 이미 발급된 액세스 토큰은 만료(최대 15분)까지 유효 */
+    public void revokeAdmin(long adminId) {
+        jdbc.update("DELETE FROM refresh_sessions WHERE role = 'ADMIN' AND principal_id = ?", adminId);
+    }
+
     private String randomToken() {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);

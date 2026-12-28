@@ -59,6 +59,10 @@ public class Admin {
         return admin;
     }
 
+    void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
     /** 담당자가 정한 비밀번호로 계정을 활성화함 */
     public void activate(String passwordHash) {
         this.passwordHash = passwordHash;
