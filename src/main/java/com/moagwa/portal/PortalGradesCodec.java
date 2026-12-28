@@ -1,6 +1,6 @@
 package com.moagwa.portal;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -36,7 +36,7 @@ public class PortalGradesCodec {
     public String encode(List<PortalGrades.Grade> items) {
         try {
             return encryptor.encrypt(json.writeValueAsString(items.stream().sorted(ORDER).toList()));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new IllegalStateException("성적을 저장 형식으로 바꾸지 못했습니다.", e);
         }
     }
@@ -50,7 +50,7 @@ public class PortalGradesCodec {
         try {
             return json.readValue(plain,
                     json.getTypeFactory().constructCollectionType(List.class, PortalGrades.Grade.class));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             return List.of();
         }
     }

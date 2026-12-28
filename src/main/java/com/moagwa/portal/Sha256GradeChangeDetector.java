@@ -1,6 +1,6 @@
 package com.moagwa.portal;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
@@ -30,7 +30,7 @@ public class Sha256GradeChangeDetector implements GradeChangeDetector {
             byte[] serialized = json.writeValueAsBytes(rows);
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(sha.digest(serialized));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException | NoSuchAlgorithmException e) {
+        } catch (tools.jackson.core.JacksonException | NoSuchAlgorithmException e) {
             throw new IllegalStateException("성적 지문을 만들지 못했습니다.", e);
         }
     }

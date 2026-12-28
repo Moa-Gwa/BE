@@ -2,8 +2,8 @@ package com.moagwa.chatbot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.crawler.domain.CrawlSource;
 import com.moagwa.crawler.domain.CrawlSourceRepository;
 import com.moagwa.crawler.domain.CrawledNotice;
@@ -84,14 +84,14 @@ class ChatbotNoticeSyncTest {
         ChatbotNoticeSync sync = sync();
         sync.tick();
         assertThat(received).hasSize(1);
-        List<String> keys = received.get(0).get("notices").findValuesAsText("key");
+        List<String> keys = received.get(0).get("notices").findValuesAsString("key");
         assertThat(keys).contains("CRAWLED:" + freshId).doesNotContain("CRAWLED:" + old);
         JsonNode notice = received.get(0).get("notices").findParents("key").stream()
-                .filter(n -> n.get("key").asText().equals("CRAWLED:" + freshId)).findFirst().orElseThrow();
-        assertThat(notice.get("url").asText()).isEqualTo("https://moagwa.example/notices/crawled/" + freshId);
-        assertThat(notice.get("organization").asText()).isEqualTo(org.getName());
-        assertThat(notice.get("body").asText()).isEqualTo("성적우수 장학금 신청 본문 " + tag);
-        assertThat(notice.get("publishedAt").asText()).endsWith("Z");
+                .filter(n -> n.get("key").asString().equals("CRAWLED:" + freshId)).findFirst().orElseThrow();
+        assertThat(notice.get("url").asString()).isEqualTo("https://moagwa.example/notices/crawled/" + freshId);
+        assertThat(notice.get("organization").asString()).isEqualTo(org.getName());
+        assertThat(notice.get("body").asString()).isEqualTo("성적우수 장학금 신청 본문 " + tag);
+        assertThat(notice.get("publishedAt").asString()).endsWith("Z");
 
         sync.tick(); // 바뀐 게 없으면 보내지 않음
         assertThat(received).hasSize(1);
@@ -122,9 +122,9 @@ class ChatbotNoticeSyncTest {
         sync.tick();
         assertThat(received).hasSize(2);
         JsonNode sent = received.get(1).get("notices").findParents("key").stream()
-                .filter(n -> n.get("key").asText().equals("CRAWLED:" + id)).findFirst().orElseThrow();
+                .filter(n -> n.get("key").asString().equals("CRAWLED:" + id)).findFirst().orElseThrow();
         assertThat(sent.get("deadlineAt").isNull()).isTrue();
-        assertThat(sent.get("eventStartAt").asText()).isEqualTo("2030-06-15T09:00:00Z");
+        assertThat(sent.get("eventStartAt").asString()).isEqualTo("2030-06-15T09:00:00Z");
     }
 
     @Test

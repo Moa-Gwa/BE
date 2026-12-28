@@ -1,4 +1,7 @@
 spring:
+  # 운영 application.yml과 같은 값(테스트에서는 이 파일이 운영 설정을 가림)
+  jackson:
+    use-jackson2-defaults: true
   jpa:
     open-in-view: false
     hibernate:

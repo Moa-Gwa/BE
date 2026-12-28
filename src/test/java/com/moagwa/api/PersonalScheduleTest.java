@@ -4,14 +4,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.hamcrest.Matchers.*;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.user.User;
 import com.moagwa.user.UserRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureMockMvc
 @Transactional
 class PersonalScheduleTest {
-    @org.springframework.boot.test.mock.mockito.MockBean com.moagwa.feed.AcademicCalendar academicCalendar;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.moagwa.feed.AcademicCalendar academicCalendar;
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired JwtService jwt;

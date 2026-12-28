@@ -48,7 +48,7 @@ BE는 파드 1개로 운영함. 예약 게시와 리마인더처럼 중복 실�
 
 | 분류 | 사용 기술 |
 | --- | --- |
-| 언어, 프레임워크 | Java 17, Spring Boot 3.2, Spring Security(OAuth2 Resource Server), Maven |
+| 언어, 프레임워크 | Java 17, Spring Boot 4.1, Spring Security(OAuth2 Resource Server), Maven |
 | 데이터 | PostgreSQL 16, Spring Data JPA, NamedParameterJdbcTemplate, Flyway |
 | 외부 연동 | Firebase Admin SDK(로그인 확인, FCM), Kakao, 토스페이먼츠, Gemini, JavaMail(SMTP) |
 | 수집 | Jsoup |

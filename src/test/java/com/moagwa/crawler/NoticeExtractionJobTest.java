@@ -8,8 +8,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.moagwa.ai.GeminiClient;
 import com.moagwa.crawler.domain.CrawlSource;
 import com.moagwa.crawler.domain.CrawlSourceRepository;
@@ -27,9 +27,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -44,7 +44,7 @@ class NoticeExtractionJobTest {
     @Autowired OrganizationRepository organizations;
     @Autowired CrawlSourceRepository sources;
     @Autowired CrawledNoticeRepository crawled;
-    @MockBean GeminiClient gemini;
+    @MockitoBean GeminiClient gemini;
 
     private String tag;
     private long noticeId;
@@ -105,7 +105,7 @@ class NoticeExtractionJobTest {
                 .andExpect(jsonPath("$.items.length()").value(1));
         mvc.perform(get("/api/crawled-notices/" + noticeId))
                 .andExpect(jsonPath("$.deadlineAt").exists())
-                .andExpect(jsonPath("$.dateEvidence").value(answer.get("deadlineEvidence").asText()))
+                .andExpect(jsonPath("$.dateEvidence").value(answer.get("deadlineEvidence").asString()))
                 .andExpect(jsonPath("$.keywords[1]").value("국가장학금"));
     }
 

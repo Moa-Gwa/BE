@@ -8,8 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.AuthCookies;
 import com.moagwa.auth.JwtService;
 import com.moagwa.user.ConsentRepository;
@@ -30,7 +30,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -107,7 +107,7 @@ class MarketApiIntegrationTest {
         MvcResult sent = mvc.perform(post("/api/me/verification/email").header("Authorization", auth)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.devCode").isNotEmpty()).andReturn();
-        String code = read(sent).get("devCode").asText();
+        String code = read(sent).get("devCode").asString();
 
         mvc.perform(post("/api/me/verification/email").header("Authorization", auth)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}"))
@@ -141,7 +141,7 @@ class MarketApiIntegrationTest {
                 .andExpect(status().isOk()).andReturn();
         mvc.perform(post("/api/me/verification/confirm").header("Authorization", a)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"code\":\"" + read(sent).get("devCode").asText() + "\"}")).andExpect(status().isOk());
+                .content("{\"code\":\"" + read(sent).get("devCode").asString() + "\"}")).andExpect(status().isOk());
         mvc.perform(post("/api/me/verification/email").header("Authorization", b)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}"))
                 .andExpect(status().isConflict());
