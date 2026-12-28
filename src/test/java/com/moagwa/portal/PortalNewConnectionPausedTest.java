@@ -203,6 +203,39 @@ class PortalNewConnectionPausedTest {
     }
 
     @Test
+    void 로그인이_거부되면_비밀번호만_즉시_지우고_다시_로그인하면_새_비밀번호로_복구된다() throws Exception {
+        String portalId = "i" + tag;
+        seedConnection(student, portalId, "old-pw");
+        String grades = encryptor.encrypt("[]");
+        store.updateGrades(student.getId(), encryptor.encrypt("fingerprint"), grades, Instant.now());
+
+        store.markAuthFailed(student.getId(), Instant.now());
+
+        assertThat(connectionRow(student)).containsEntry("encrypted_portal_pw", "")
+                .containsEntry("last_grades_json", grades).containsEntry("status", "AUTH_FAILED");
+        // 보관 기간이 남은 연동은 아이디가 남아 있어 삭제 안내가 아닌 재연동 안내
+        mvc.perform(get("/api/portal/status").header("Authorization", token(student)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AUTH_FAILED"))
+                .andExpect(jsonPath("$.portalId").value(PortalService.mask(portalId)));
+
+        mvc.perform(post("/api/auth/portal").contentType(MediaType.APPLICATION_JSON).content(body(portalId, "new-pw")))
+                .andExpect(status().isOk());
+        assertThat(connectionRow(student)).containsEntry("status", "ACTIVE");
+        assertThat(encryptor.decrypt((String) connectionRow(student).get("encrypted_portal_pw"))).isEqualTo("new-pw");
+    }
+
+    @Test
+    void 복호화에_실패한_연동은_비밀번호_암호문을_남긴다() {
+        seedConnection(student, "k" + tag, "pw-1234");
+
+        store.markDecryptFailed(student.getId(), Instant.now());
+
+        assertThat(connectionRow(student)).containsEntry("status", "AUTH_FAILED");
+        assertThat(encryptor.decrypt((String) connectionRow(student).get("encrypted_portal_pw"))).isEqualTo("pw-1234");
+    }
+
+    @Test
     void 보관_기간이_남았거나_정상인_연동은_지우지_않는다() {
         User active = users.save(new User("DEV", "a-" + tag, "정상" + tag));
         seedConnection(student, "r" + tag, "pw-1234");
@@ -213,7 +246,7 @@ class PortalNewConnectionPausedTest {
 
         store.eraseAuthFailed(Instant.now().minus(Duration.ofDays(30)));
 
-        assertThat(encryptor.decrypt((String) connectionRow(student).get("encrypted_portal_pw"))).isEqualTo("pw-1234");
+        assertThat(encryptor.decrypt((String) connectionRow(student).get("encrypted_portal_id"))).isEqualTo("r" + tag);
         assertThat(encryptor.decrypt((String) connectionRow(active).get("encrypted_portal_pw"))).isEqualTo("pw-1234");
     }
 

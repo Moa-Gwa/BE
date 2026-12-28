@@ -19,7 +19,7 @@ class PortalGradeScheduler {
     private final PortalGradeSync sync;
     private final PortalConnectionStore store;
     private final Clock clock;
-    /** 로그인이 거부된 연동의 계정 정보 보관 기간. 값의 근거는 docs/portal-grade-alert.md */
+    /** 자동 확인이 중단된 연동의 아이디와 성적 보관 기간(비밀번호는 로그인 거부 즉시 삭제). 값의 근거는 docs/portal-grade-alert.md */
     private final Duration authFailedRetention;
 
     PortalGradeScheduler(PortalGradeSync sync, PortalConnectionStore store, Clock clock,

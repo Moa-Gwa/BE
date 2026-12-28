@@ -150,7 +150,8 @@ class PortalApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content(connectBody("20211234", "changed")))
                 .andExpect(status().isUnauthorized());
 
-        assertThat(connectionRow(student).get("status")).isEqualTo("AUTH_FAILED");
+        assertThat(connectionRow(student)).containsEntry("status", "AUTH_FAILED")
+                .containsEntry("encrypted_portal_pw", "");
         mvc.perform(get("/api/portal/status").header("Authorization", token(student)))
                 .andExpect(jsonPath("$.status").value("AUTH_FAILED"));
     }
