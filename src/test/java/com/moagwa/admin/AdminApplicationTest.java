@@ -7,8 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.organization.Organization;
 import com.moagwa.organization.OrganizationRepository;
@@ -22,7 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,7 +73,7 @@ class AdminApplicationTest {
         JsonNode approved = body(mvc.perform(post("/api/admin/applications/" + id + "/approve")
                 .header("Authorization", operator)).andExpect(status().isOk()));
         assertThat(approved.get("mailSent").asBoolean()).isFalse();
-        String token = approved.get("setupLink").asText().replaceAll(".*token=", "");
+        String token = approved.get("setupLink").asString().replaceAll(".*token=", "");
 
         // 비밀번호 설정 전에는 비활성 계정이라 로그인 불가
         assertThat(activated(loginId)).isFalse();
@@ -115,7 +115,7 @@ class AdminApplicationTest {
     void expiredSetupLinkCannotBeUsedUntilOperatorResendsIt() throws Exception {
         long id = submit("late-" + tag + "@catholic.ac.kr");
         String token = body(mvc.perform(post("/api/admin/applications/" + id + "/approve")
-                .header("Authorization", operator))).get("setupLink").asText().replaceAll(".*token=", "");
+                .header("Authorization", operator))).get("setupLink").asString().replaceAll(".*token=", "");
         jdbc.update("UPDATE admin_applications SET setup_expires_at = now() - interval '1 minute' WHERE id = ?", id);
 
         mvc.perform(post("/api/admin/auth/setup/validate").contentType(MediaType.APPLICATION_JSON)
@@ -128,7 +128,7 @@ class AdminApplicationTest {
         // 운영자가 링크를 다시 보내면 새 링크로 설정 가능
         String newToken = body(mvc.perform(post("/api/admin/applications/" + id + "/resend-setup")
                 .header("Authorization", operator)).andExpect(status().isOk()))
-                .get("setupLink").asText().replaceAll(".*token=", "");
+                .get("setupLink").asString().replaceAll(".*token=", "");
         setup(newToken, PASSWORD).andExpect(status().isNoContent());
         login("late-" + tag, PASSWORD).andExpect(status().isOk());
 

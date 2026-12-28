@@ -19,7 +19,7 @@ import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 정기 수집 시 기존 공지의 미분류만 원문 분류로 채우고 기존 분류는 유지하는지 확인함. */
@@ -30,7 +30,7 @@ class CrawlerCategoryTest {
     @Autowired OrganizationRepository orgs;
     @Autowired JdbcTemplate jdbc;
     @Autowired CrawlerService crawler;
-    @MockBean PageFetcher fetcher;
+    @MockitoBean PageFetcher fetcher;
     CrawlSource source;
     final String url = "https://school.example/community/notice.do";
 

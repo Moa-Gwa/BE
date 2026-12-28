@@ -1,6 +1,7 @@
 package com.moagwa.crawler;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -68,7 +69,7 @@ class InstagramPostDetailsCollector {
                 }
             }
             return List.copyOf(posts);
-        } catch (IOException | InterruptedException e) {
+        } catch (IOException | JacksonException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }

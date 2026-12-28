@@ -9,8 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.admin.Admin;
 import com.moagwa.admin.AdminNoticeService;
 import com.moagwa.admin.AdminRepository;
@@ -34,7 +34,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,7 +44,7 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest
 @AutoConfigureMockMvc
 class ApiIntegrationTest {
-    @org.springframework.boot.test.mock.mockito.MockBean com.moagwa.feed.AcademicCalendar academicCalendar;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.moagwa.feed.AcademicCalendar academicCalendar;
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -173,7 +173,7 @@ class ApiIntegrationTest {
         String body = mvc.perform(get("/api/feed").param("q", "섞기" + tag)).andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         List<String> types = new java.util.ArrayList<>();
-        json.readTree(body).get("items").forEach(item -> types.add(item.get("organization").get("type").asText()));
+        json.readTree(body).get("items").forEach(item -> types.add(item.get("organization").get("type").asString()));
         assertThat(types).hasSize(6);
         for (int i = 1; i < types.size(); i++) {
             assertThat(types.get(i)).as("index %d", i).isNotEqualTo(types.get(i - 1));
@@ -263,7 +263,7 @@ class ApiIntegrationTest {
         Instant at = Instant.now().plus(Duration.ofHours(2));
         JsonNode n = createNotice(admin, Map.of("title", "예약공지 " + tag, "publishMode", "SCHEDULED",
                 "publishAt", at.toString()));
-        assertThat(n.get("status").asText()).isEqualTo("SCHEDULED");
+        assertThat(n.get("status").asString()).isEqualTo("SCHEDULED");
         mvc.perform(get("/api/feed").param("q", tag)).andExpect(jsonPath("$.items.length()").value(0));
         mvc.perform(post("/api/admin/notices").header("Authorization", adminToken(admin))
                         .contentType(MediaType.APPLICATION_JSON)

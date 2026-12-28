@@ -14,8 +14,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.user.User;
 import com.moagwa.user.UserRepository;
@@ -27,9 +27,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,7 +46,7 @@ class GroupBuyPaymentTest {
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupBuyPaymentService paymentService;
-    @MockBean TossPaymentsClient toss;
+    @MockitoBean TossPaymentsClient toss;
 
     private User host;
     private User buyer;
@@ -71,7 +71,7 @@ class GroupBuyPaymentTest {
 
         JsonNode order = order(id, buyer, 2);
         assertThat(order.get("amount").asInt()).isEqualTo(500);
-        String orderId = order.get("orderId").asText();
+        String orderId = order.get("orderId").asString();
 
         // 참가비는 수량과 관계없이 500원
         mvc.perform(get("/api/market/group-buys/" + id).header("Authorization", token(buyer)))
@@ -112,8 +112,8 @@ class GroupBuyPaymentTest {
     @Test
     void confirmRejectsWrongAmountAndFullGroupWithoutCharging() throws Exception {
         long id = createGroupBuy(1000, 2);
-        String mine = order(id, buyer, 2).get("orderId").asText();
-        String others = order(id, other, 1).get("orderId").asText();
+        String mine = order(id, buyer, 2).get("orderId").asString();
+        String others = order(id, other, 1).get("orderId").asString();
 
         confirm(buyer, "pk-" + mine, mine, 1).andExpect(status().isBadRequest());
         confirm(buyer, "pk-" + mine, mine, 500).andExpect(status().isOk());
@@ -150,7 +150,7 @@ class GroupBuyPaymentTest {
     @Test
     void rejectedAndStaleApprovalsSettleWithoutJoining() throws Exception {
         long id = createGroupBuy(1000, 5);
-        String rejected = order(id, buyer, 1).get("orderId").asText();
+        String rejected = order(id, buyer, 1).get("orderId").asString();
         when(toss.confirm(anyString(), eq(rejected), anyLong()))
                 .thenThrow(com.moagwa.common.exception.ApiException.badRequest("카드 한도가 초과되었습니다."));
         confirm(buyer, "pk-" + rejected, rejected, 500).andExpect(status().isBadRequest())
@@ -159,7 +159,7 @@ class GroupBuyPaymentTest {
         assertThat(participantCount(id)).isZero();
 
         // 결제사 승인 후 저장이 끝나지 않고 남은 주문은 정리 작업이 결제를 취소
-        String stale = order(id, other, 2).get("orderId").asText();
+        String stale = order(id, other, 2).get("orderId").asString();
         jdbc.update("UPDATE group_buy_payments SET status = 'APPROVING', payment_key = ?, "
                 + "approving_at = now() - interval '11 minutes' WHERE order_id = ?", "pk-" + stale, stale);
         // 승인 중 수량은 다른 사람의 남은 수량에서도 미리 제외
@@ -173,7 +173,7 @@ class GroupBuyPaymentTest {
     @Test
     void groupCanceledDuringApprovalRefundsInsteadOfJoining() throws Exception {
         long id = createGroupBuy(1000, 5);
-        String orderId = order(id, buyer, 1).get("orderId").asText();
+        String orderId = order(id, buyer, 1).get("orderId").asString();
         // 결제사 승인을 기다리는 사이 주최자가 모집 취소
         when(toss.confirm(anyString(), eq(orderId), anyLong())).thenAnswer(inv -> {
             jdbc.update("UPDATE group_buys SET status = 'CANCELED' WHERE id = ?", id);
@@ -196,7 +196,7 @@ class GroupBuyPaymentTest {
 
     private String paidOrder(long id, User user, int quantity) throws Exception {
         JsonNode order = order(id, user, quantity);
-        String orderId = order.get("orderId").asText();
+        String orderId = order.get("orderId").asString();
         confirm(user, "pk-" + orderId, orderId, order.get("amount").asLong()).andExpect(status().isOk());
         return orderId;
     }

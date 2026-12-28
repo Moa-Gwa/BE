@@ -1,6 +1,6 @@
 package com.moagwa.crawler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -88,7 +88,7 @@ final class NoticeExtractor {
     Result parse(JsonNode r, String title, String text, Instant publishedAt, List<String> categories) {
         String haystack = squash(title + "\n" + text);
         LocalDate published = LocalDate.ofInstant(publishedAt, KST);
-        boolean trustDates = !"LOW".equals(r.path("confidence").asText());
+        boolean trustDates = !"LOW".equals(r.path("confidence").asString(""));
 
         Instant deadline = null;
         String deadlineEvidence = str(r, "deadlineEvidence");
@@ -134,7 +134,7 @@ final class NoticeExtractor {
         if (eventStart != null && !evidences.contains(eventEvidence.trim())) {
             evidences.add(eventEvidence.trim());
         }
-        String category = r.path("category").asText(null);
+        String category = r.path("category").asString(null);
         return new Result(deadline, eventStart, eventEnd, evidences.isEmpty() ? null : String.join(" / ", evidences),
                 categories.contains(category) ? category : null, keywords(r.path("keywords")));
     }
@@ -204,7 +204,7 @@ final class NoticeExtractor {
     private static List<String> keywords(JsonNode node) {
         Set<String> out = new LinkedHashSet<>();
         for (JsonNode k : node) {
-            String word = k.asText("").trim();
+            String word = k.asString("").trim();
             if (!word.isEmpty() && word.length() <= MAX_KEYWORD_LENGTH && out.size() < MAX_KEYWORDS) {
                 out.add(word);
             }
@@ -214,7 +214,7 @@ final class NoticeExtractor {
 
     private static String str(JsonNode r, String field) {
         JsonNode v = r.get(field);
-        return v == null || v.isNull() || v.asText().isBlank() ? null : v.asText().trim();
+        return v == null || v.isNull() || v.asString("").isBlank() ? null : v.asString("").trim();
     }
 
     private static String squash(String s) {

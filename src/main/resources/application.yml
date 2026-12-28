@@ -8,6 +8,9 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+  jackson:
+    # Jackson 3 기본값은 필드 정렬과 null 처리가 달라 API 응답과 저장된 성적 지문이 바뀌므로 기존 동작 유지
+    use-jackson2-defaults: true
   servlet:
     multipart:
       max-file-size: 5MB

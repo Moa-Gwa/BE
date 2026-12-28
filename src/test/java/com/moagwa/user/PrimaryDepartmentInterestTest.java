@@ -5,8 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.organization.Organization;
 import com.moagwa.organization.OrganizationRepository;
@@ -20,7 +20,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -111,7 +111,7 @@ class PrimaryDepartmentInterestTest {
         String body = mvc.perform(get("/api/organizations").param("type", "DEPARTMENT"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         Map<String, JsonNode> byName = new HashMap<>();
-        json.readTree(body).forEach(o -> byName.put(o.get("name").asText(), o));
+        json.readTree(body).forEach(o -> byName.put(o.get("name").asString(), o));
 
         assertThat(byName).containsKey("국사학과").doesNotContainKey("사학과");
         assertThat(byName.get("한국문화학과").get("studentGovernmentId").asLong()).isEqualTo(id("한국문화학과 학생회"));
