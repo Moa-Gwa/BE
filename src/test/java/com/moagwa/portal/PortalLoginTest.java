@@ -19,6 +19,13 @@ import com.moagwa.user.User;
 import com.moagwa.user.UserRepository;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,5 +158,43 @@ class PortalLoginTest {
 
         verify(portal, times(3)).login(anyString(), anyString());
         assertThat(users.count()).isEqualTo(before);
+    }
+
+    @Test
+    void 동시에_여러_번_틀려도_포털에는_세_번까지만_묻는다() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        when(portal.login(anyString(), anyString())).thenAnswer(invocation -> {
+            release.await(10, TimeUnit.SECONDS);
+            throw new PortalAuthException(PortalAuthException.Reason.INVALID_CREDENTIALS, "비밀번호 불일치");
+        });
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            CompletionService<Integer> done = new ExecutorCompletionService<>(pool);
+            for (int i = 0; i < 8; i++) {
+                done.submit(() -> mvc.perform(post("/api/auth/portal").contentType(MediaType.APPLICATION_JSON)
+                        .content(body(portalId, "wrong"))).andReturn().getResponse().getStatus());
+            }
+            // 포털 응답 전에 다섯 건이 먼저 거절됨
+            for (int i = 0; i < 5; i++) {
+                Future<Integer> rejected = done.poll(10, TimeUnit.SECONDS);
+                assertThat(rejected).isNotNull();
+                assertThat(rejected.get()).isEqualTo(429);
+            }
+        } finally {
+            release.countDown();
+            pool.shutdown();
+            pool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+        verify(portal, times(3)).login(anyString(), anyString());
+    }
+
+    @Test
+    void 포털_장애는_로그인_실패_횟수에_넣지_않는다() throws Exception {
+        when(portal.login(anyString(), anyString())).thenThrow(new PortalUnreachableException("점검"));
+
+        for (int i = 0; i < 4; i++) {
+            mvc.perform(post("/api/auth/portal").contentType(MediaType.APPLICATION_JSON).content(body(portalId, "pw-1234")))
+                    .andExpect(status().isBadGateway());
+        }
     }
 }

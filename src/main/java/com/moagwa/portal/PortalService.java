@@ -125,13 +125,20 @@ public class PortalService {
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
                         "로그인에 여러 번 실패했어요. 학교 계정이 잠기지 않도록 30분 뒤에 다시 시도해 주세요.");
             }
+            // 동시 요청이 제한을 넘지 못하도록 포털에 묻기 전에 실패로 먼저 기록하고, 성공하면 지움
+            loginFailures.computeIfAbsent(idHash, key -> new ArrayDeque<>()).addLast(now);
         }
-        PortalSession session = portalLogin(portalId, password, () -> {
+        PortalSession session;
+        try {
+            session = portalLogin(portalId, password, onRejected);
+        } catch (PortalUnreachableException e) {
+            // 포털 장애는 비밀번호 실패가 아니므로 먼저 기록한 한 건을 되돌림
             synchronized (loginFailures) {
-                loginFailures.computeIfAbsent(idHash, key -> new ArrayDeque<>()).addLast(clock.instant());
+                loginFailures.computeIfPresent(idHash, (key, times) -> times.remove(now) && times.isEmpty() ? null : times);
             }
-            onRejected.run();
-        });
+            log.warn("포털 로그인 요청 실패: {}", e.getMessage());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "지금은 포털에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        }
         synchronized (loginFailures) {
             loginFailures.remove(idHash);
         }
@@ -169,9 +176,6 @@ public class PortalService {
         } catch (PortalAuthException e) {
             onRejected.run();
             throw new ApiException(HttpStatus.UNAUTHORIZED, e.getMessage());
-        } catch (PortalUnreachableException e) {
-            log.warn("포털 로그인 요청 실패: {}", e.getMessage());
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "지금은 포털에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
         }
     }
 

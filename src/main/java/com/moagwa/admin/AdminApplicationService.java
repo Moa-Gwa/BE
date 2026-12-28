@@ -8,6 +8,7 @@ import com.moagwa.admin.AdminApplicationDto.Rejected;
 import com.moagwa.admin.AdminApplicationDto.SetupStatus;
 import com.moagwa.admin.AdminApplicationDto.Submitted;
 import com.moagwa.admin.AdminApplicationRepository.Application;
+import com.moagwa.auth.RefreshSessions;
 import com.moagwa.common.exception.ApiException;
 import com.moagwa.organization.Organization;
 import com.moagwa.organization.OrganizationRepository;
@@ -45,16 +46,19 @@ class AdminApplicationService {
     private final AdminRepository admins;
     private final PasswordEncoder encoder;
     private final AdminSetupMailer mailer;
+    private final RefreshSessions refreshSessions;
     private final String frontendUrl;
 
     AdminApplicationService(AdminApplicationRepository applications, OrganizationRepository organizations,
                             AdminRepository admins, PasswordEncoder encoder, AdminSetupMailer mailer,
+                            RefreshSessions refreshSessions,
                             @Value("${moagwa.frontend-url}") String frontendUrl) {
         this.applications = applications;
         this.organizations = organizations;
         this.admins = admins;
         this.encoder = encoder;
         this.mailer = mailer;
+        this.refreshSessions = refreshSessions;
         this.frontendUrl = validateFrontendUrl(frontendUrl);
     }
 
@@ -109,15 +113,12 @@ class AdminApplicationService {
         return issueSetupLink(id, a.email());
     }
 
-    /** 설정 링크가 만료됐거나 메일을 못 받은 경우, 아직 비밀번호를 정하지 않은 계정에 링크를 새로 보냄 */
+    /** 설정 링크가 만료됐거나 비밀번호를 잊은 승인 계정에 링크를 새로 보냄. 새 비밀번호를 정하기 전까지 기존 비밀번호는 유지됨 */
     @Transactional
     Approved resendSetupLink(long id) {
         Application a = applications.lock(id).orElseThrow(() -> ApiException.notFound("신청을 찾을 수 없습니다."));
         if (!a.approved()) {
             throw new ApiException(HttpStatus.CONFLICT, "승인된 신청에만 설정 링크를 다시 보낼 수 있습니다.");
-        }
-        if (admins.findById(a.adminId()).orElseThrow().isActivated()) {
-            throw new ApiException(HttpStatus.CONFLICT, "이미 비밀번호를 설정한 계정입니다.");
         }
         return issueSetupLink(id, a.email());
     }
@@ -158,6 +159,7 @@ class AdminApplicationService {
         long adminId = applications.consumeSetupToken(sha256(req.token()))
                 .orElseThrow(() -> ApiException.badRequest("설정 링크가 만료되었거나 이미 사용되었습니다."));
         admins.findById(adminId).orElseThrow().activate(encoder.encode(req.password()));
+        refreshSessions.revokeAdmin(adminId);
     }
 
     private static String validateFrontendUrl(String value) {
