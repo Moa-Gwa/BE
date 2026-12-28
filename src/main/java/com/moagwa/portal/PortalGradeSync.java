@@ -123,7 +123,7 @@ public class PortalGradeSync {
             portalPassword = encryptor.decrypt(connection.encryptedPortalPw());
         } catch (PortalCryptoException e) {
             // 키 변경·값 손상. 로그인 자체가 불가능하므로 재연동 안내
-            store.markAuthFailed(userId, now);
+            store.markDecryptFailed(userId, now);
             notifier.reconnect(userId);
             return Outcome.AUTH_FAILED;
         }

@@ -211,7 +211,7 @@ class PortalGradeSyncTest {
         PortalGradeSync.Outcome outcome = sync.check(connection("old", null));
 
         assertThat(outcome).isEqualTo(PortalGradeSync.Outcome.AUTH_FAILED);
-        // 저장값은 남기고 상태만 바꿔 재연동 전까지 반복 로그인 차단
+        // 비밀번호를 지우고 상태를 바꿔 재연동 전까지 반복 로그인 차단
         verify(store).markAuthFailed(7L, NOW);
         verify(store, never()).updateGrades(anyLong(), anyString(), anyString(), any());
         verify(notifier).reconnect(7L);
@@ -260,7 +260,9 @@ class PortalGradeSyncTest {
         PortalGradeSync.Outcome outcome = sync.check(broken);
 
         assertThat(outcome).isEqualTo(PortalGradeSync.Outcome.AUTH_FAILED);
-        verify(store).markAuthFailed(7L, NOW);
+        // 키 설정 실수로 전체 연동의 비밀번호가 지워지지 않도록 암호문 유지
+        verify(store).markDecryptFailed(7L, NOW);
+        verify(store, never()).markAuthFailed(anyLong(), any());
         verify(authClient, never()).login(anyString(), anyString());
         verify(notifier).reconnect(7L);
     }

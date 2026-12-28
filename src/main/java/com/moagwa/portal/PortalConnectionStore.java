@@ -19,9 +19,9 @@ public interface PortalConnectionStore {
                             String lastFingerprint, String lastGradesJson, Instant lastCheckedAt,
                             Instant createdAt) {
 
-        /** 보관 기간이 지나 저장한 계정 정보를 지운 연동인지 */
+        /** 보관 기간이 지나 저장한 계정 정보를 지운 연동인지(비밀번호는 로그인 거부 즉시 지우므로 아이디로 판단) */
         boolean erased() {
-            return encryptedPortalPw.isEmpty();
+            return encryptedPortalId.isEmpty();
         }
     }
 
@@ -36,11 +36,14 @@ public interface PortalConnectionStore {
     /** 연동 해제. 암호화한 자격 증명과 성적을 함께 삭제 */
     void delete(long userId);
 
-    /** 로그인 거부 상태로 전환. 저장값은 남겨 두고 자동 로그인만 중단 */
+    /** 로그인 거부 상태로 전환하고 비밀번호를 즉시 삭제. 아이디와 성적은 보관 기간 동안 유지 */
     void markAuthFailed(long userId, Instant now);
 
+    /** 복호화 실패로 자동 확인 중단. 암호화 키 설정 실수일 수 있어 비밀번호 암호문도 보관 기간 동안 유지 */
+    void markDecryptFailed(long userId, Instant now);
+
     /**
-     * failedBefore 이전에 로그인이 거부된 뒤 그대로인 연동의 아이디, 비밀번호, 성적 삭제. 지운 건수 반환.
+     * failedBefore 이전에 자동 확인이 중단된 뒤 그대로인 연동의 아이디, 비밀번호, 성적 삭제. 지운 건수 반환.
      * 행과 검색용 해시는 유지(신규 연동 중단 중에도 학생이 트리니티 로그인으로 복구할 수 있어야 함)
      */
     int eraseAuthFailed(Instant failedBefore);

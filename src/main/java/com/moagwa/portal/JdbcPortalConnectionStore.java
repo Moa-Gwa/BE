@@ -65,6 +65,15 @@ public class JdbcPortalConnectionStore implements PortalConnectionStore {
     @Override
     public void markAuthFailed(long userId, Instant now) {
         jdbc.update("""
+                UPDATE portal_connections
+                   SET status = 'AUTH_FAILED', encrypted_portal_pw = '', last_checked_at = :now, updated_at = :now
+                 WHERE user_id = :u""",
+                new MapSqlParameterSource().addValue("u", userId).addValue("now", Timestamp.from(now)));
+    }
+
+    @Override
+    public void markDecryptFailed(long userId, Instant now) {
+        jdbc.update("""
                 UPDATE portal_connections SET status = 'AUTH_FAILED', last_checked_at = :now, updated_at = :now
                  WHERE user_id = :u""",
                 new MapSqlParameterSource().addValue("u", userId).addValue("now", Timestamp.from(now)));
@@ -76,7 +85,7 @@ public class JdbcPortalConnectionStore implements PortalConnectionStore {
         return jdbc.update("""
                 UPDATE portal_connections
                    SET encrypted_portal_id = '', encrypted_portal_pw = '', last_grade_hash = NULL, last_grades_json = NULL
-                 WHERE status = 'AUTH_FAILED' AND updated_at < :before AND encrypted_portal_pw <> ''""",
+                 WHERE status = 'AUTH_FAILED' AND updated_at < :before AND encrypted_portal_id <> ''""",
                 new MapSqlParameterSource("before", Timestamp.from(failedBefore)));
     }
 
