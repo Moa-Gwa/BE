@@ -12,11 +12,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf
 COPY src src
 # 테스트는 CI(ci.yml)에서 따로 실행
 RUN ./mvnw -q -B package -DskipTests \
- && java -Djarmode=layertools -jar target/moagwa-be-*.jar extract --destination target/layers
+ && java -Djarmode=tools -jar target/moagwa-be-*.jar extract --layers --launcher --destination target/layers
 
 # 2단계: 실행. 로그인된 로컬 Chromium으로 Instagram 공지를 수집할 수 있도록
-# Node.js 20과 Playwright Chromium을 함께 포함한다.
-FROM node:20-bookworm-slim
+# Node.js 24와 Playwright Chromium을 함께 포함한다.
+FROM node:24-bookworm-slim
 WORKDIR /app
 
 # Debian Chromium 경로를 수집기에서 명시적으로 사용한다.

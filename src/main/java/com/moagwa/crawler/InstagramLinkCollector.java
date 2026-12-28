@@ -1,6 +1,7 @@
 package com.moagwa.crawler;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.crawler.InstagramAccountCatalog.InstagramAccount;
 import java.io.IOException;
 import java.io.InputStream;
@@ -68,7 +69,7 @@ class InstagramLinkCollector {
                         .toList());
             }
             return Map.copyOf(collected);
-        } catch (IOException | InterruptedException e) {
+        } catch (IOException | JacksonException | InterruptedException e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new IllegalStateException("Could not collect Instagram post links locally", e);
         }

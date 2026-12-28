@@ -1,6 +1,6 @@
 package com.moagwa.crawler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.moagwa.ai.GeminiClient;
 import java.sql.Timestamp;
 import java.time.Instant;

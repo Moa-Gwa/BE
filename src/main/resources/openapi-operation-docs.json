@@ -192,8 +192,8 @@
     "summary": "단체 관리자 신청을 반려"
   },
   "POST /api/admin/applications/{id}/resend-setup": {
-    "description": "승인된 관리자 신청의 설정 링크를 다시 발송합니다.",
-    "summary": "승인된 관리자 신청의 설정 링크를 다시 발송"
+    "description": "승인된 관리자 계정에 비밀번호 설정 링크를 발송합니다. 링크 만료나 비밀번호 분실 때 사용합니다.",
+    "summary": "승인된 관리자 계정에 비밀번호 설정 링크를 발송"
   },
   "POST /api/admin/auth/login": {
     "description": "관리자 계정으로 로그인합니다. 관리자 로그인 ID와 비밀번호를 전달합니다.",
@@ -358,6 +358,10 @@
   "PUT /api/admin/organization": {
     "description": "기관 소개를 수정합니다.",
     "summary": "기관 소개를 수정"
+  },
+  "PUT /api/admin/password": {
+    "description": "로그인한 관리자의 비밀번호를 변경합니다. 현재 비밀번호가 필요하며 다른 기기의 로그인은 해제됩니다.",
+    "summary": "관리자 비밀번호를 변경"
   },
   "PUT /api/chats/{roomId}/read": {
     "description": "채팅방에서 마지막으로 읽은 메시지를 기록합니다. 채팅방의 roomId와 마지막으로 읽은 메시지 id를 lastReadId에 전달합니다.",

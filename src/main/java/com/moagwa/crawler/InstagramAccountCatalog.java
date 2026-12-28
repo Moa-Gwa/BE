@@ -1,7 +1,7 @@
 package com.moagwa.crawler;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,7 +48,7 @@ class InstagramAccountCatalog {
     }
 
     private static String text(JsonNode node, String field) {
-        return node.path(field).asText("").trim();
+        return node.path(field).asString("").trim();
     }
 
     record InstagramAccount(String organizationName, String username, String profileUrl) {

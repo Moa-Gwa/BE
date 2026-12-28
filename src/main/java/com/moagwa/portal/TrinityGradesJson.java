@@ -1,9 +1,8 @@
 package com.moagwa.portal;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -85,7 +84,7 @@ final class TrinityGradesJson {
         }
         try {
             return mapper.readTree(body);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             // 로그인 화면(HTML)이 오는 경우가 여기로 온다
             throw new PortalGradesUnavailableException("성적 JSON을 읽지 못했습니다.");
         }
@@ -107,10 +106,7 @@ final class TrinityGradesJson {
                     }
                 }
             } else if (current.isObject()) {
-                Iterator<JsonNode> children = current.elements();
-                while (children.hasNext()) {
-                    queue.add(children.next());
-                }
+                queue.addAll(current.values());
             }
         }
         return null;
@@ -118,14 +114,12 @@ final class TrinityGradesJson {
 
     private static Map<String, String> values(JsonNode row) {
         Map<String, String> normalized = new LinkedHashMap<>();
-        Iterator<Map.Entry<String, JsonNode>> fields = row.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> field = fields.next();
+        for (Map.Entry<String, JsonNode> field : row.properties()) {
             JsonNode value = field.getValue();
-            if (value == null || value.isNull() || value.isContainerNode()) {
+            if (value == null || value.isNull() || value.isContainer()) {
                 continue;
             }
-            normalized.putIfAbsent(normalize(field.getKey()), value.asText(""));
+            normalized.putIfAbsent(normalize(field.getKey()), value.asString(""));
         }
         Map<String, String> found = new LinkedHashMap<>();
         KEYS.forEach((field, aliases) -> {

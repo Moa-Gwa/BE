@@ -5,9 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,10 +46,10 @@ class OpenApiDocsTest {
                 .getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).get("paths");
         Set<String> operations = new TreeSet<>();
         List<String> missing = new ArrayList<>();
-        paths.fields().forEachRemaining(path -> path.getValue().fields().forEachRemaining(op -> {
+        paths.properties().forEach(path -> path.getValue().properties().forEach(op -> {
             String key = op.getKey().toUpperCase() + " " + path.getKey();
             operations.add(key);
-            if (op.getValue().path("summary").asText().isBlank() || op.getValue().path("description").asText().isBlank()) {
+            if (op.getValue().path("summary").asString().isBlank() || op.getValue().path("description").asString().isBlank()) {
                 missing.add(key);
             }
         }));
@@ -69,9 +69,9 @@ class OpenApiDocsTest {
         for (String path : List.of("/api/admin/uploads/images", "/api/market/uploads/images")) {
             JsonNode op = paths.get(path).get("post");
             JsonNode files = op.at("/requestBody/content/multipart~1form-data/schema/properties/files");
-            assertThat(files.path("type").asText()).as(path).isEqualTo("array");
-            assertThat(files.at("/items/format").asText()).as(path).isEqualTo("binary");
-            assertThat(op.path("parameters").findValuesAsText("name")).as(path).doesNotContain("files");
+            assertThat(files.path("type").asString()).as(path).isEqualTo("array");
+            assertThat(files.at("/items/format").asString()).as(path).isEqualTo("binary");
+            assertThat(op.path("parameters").findValuesAsString("name")).as(path).doesNotContain("files");
         }
     }
 
@@ -97,13 +97,13 @@ class OpenApiDocsTest {
 
     private static List<String> bodyFields(JsonNode root, String path, String method) {
         String ref = root.at("/paths").get(path).get(method)
-                .at("/requestBody/content/application~1json/schema/$ref").asText();
+                .at("/requestBody/content/application~1json/schema/$ref").asString();
         return fields(root.at("/components/schemas/" + ref.substring(ref.lastIndexOf('/') + 1)));
     }
 
     private static List<String> fields(JsonNode schema) {
         List<String> names = new ArrayList<>();
-        schema.path("properties").fieldNames().forEachRemaining(names::add);
+        schema.path("properties").propertyNames().forEach(names::add);
         return names;
     }
 

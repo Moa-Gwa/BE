@@ -1,7 +1,7 @@
 package com.moagwa.crawler;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.crawler.domain.CrawlSource;
 import com.moagwa.crawler.domain.CrawlSourceRepository;
 import com.moagwa.crawler.domain.CrawledNotice;

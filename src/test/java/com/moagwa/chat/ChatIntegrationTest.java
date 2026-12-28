@@ -8,8 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.AuthCookies;
 import com.moagwa.auth.JwtService;
 import com.moagwa.notification.PushRequested;
@@ -29,14 +29,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.event.EventListener;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -67,7 +67,7 @@ class ChatIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        stomp.setMessageConverter(new MappingJackson2MessageConverter());
+        stomp.setMessageConverter(new JacksonJsonMessageConverter());
         tag = UUID.randomUUID().toString().substring(0, 8);
     }
 
@@ -91,8 +91,8 @@ class ChatIntegrationTest {
         sellerWs.send("/app/chat.send", Map.of("roomId", roomId, "content", "  안녕하세요, 내일 가능하세요?  "));
         JsonNode received = buyerInbox.poll(5, TimeUnit.SECONDS);
         assertThat(received).isNotNull();
-        assertThat(received.get("type").asText()).isEqualTo("message");
-        assertThat(received.at("/message/content").asText()).isEqualTo("안녕하세요, 내일 가능하세요?");
+        assertThat(received.get("type").asString()).isEqualTo("message");
+        assertThat(received.at("/message/content").asString()).isEqualTo("안녕하세요, 내일 가능하세요?");
         assertThat(received.at("/message/senderId").asLong()).isEqualTo(seller.getId());
         assertThat(sellerInbox.poll(5, TimeUnit.SECONDS)).isNotNull(); // 보낸 사람도 수신해 다른 기기·탭과 동기화
         assertThat(PushCapture.pushes).noneMatch(p -> p.url().equals("/life/chats/" + roomId)); // 둘 다 화면에서 수신
@@ -100,10 +100,10 @@ class ChatIntegrationTest {
 
         JsonNode buyerRooms = getJson("/api/me/chats", buyer);
         assertThat(buyerRooms).hasSize(1);
-        assertThat(buyerRooms.get(0).get("type").asText()).isEqualTo("TRADE");
-        assertThat(buyerRooms.get(0).get("partner").asText()).isEqualTo(seller.getNickname());
-        assertThat(buyerRooms.get(0).get("thumbnail").asText()).isEqualTo("/uploads/a.jpg"); // 첫 순서 사진
-        assertThat(buyerRooms.get(0).get("category").asText()).isEqualTo("BOOK");
+        assertThat(buyerRooms.get(0).get("type").asString()).isEqualTo("TRADE");
+        assertThat(buyerRooms.get(0).get("partner").asString()).isEqualTo(seller.getNickname());
+        assertThat(buyerRooms.get(0).get("thumbnail").asString()).isEqualTo("/uploads/a.jpg"); // 첫 순서 사진
+        assertThat(buyerRooms.get(0).get("category").asString()).isEqualTo("BOOK");
         assertThat(buyerRooms.get(0).get("unread").asLong()).isEqualTo(1);
         assertThat(getJson("/api/me/chats", seller).get(0).get("unread").asLong()).isZero();
 
@@ -111,7 +111,7 @@ class ChatIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"lastReadId\":" + messageId + "}"))
                 .andExpect(status().isNoContent());
         JsonNode read = sellerInbox.poll(5, TimeUnit.SECONDS);
-        assertThat(read.get("type").asText()).isEqualTo("read");
+        assertThat(read.get("type").asString()).isEqualTo("read");
         assertThat(read.at("/read/userId").asLong()).isEqualTo(buyer.getId());
         assertThat(read.at("/read/lastReadId").asLong()).isEqualTo(messageId);
         assertThat(getJson("/api/me/chats", buyer).get(0).get("unread").asLong()).isZero();
@@ -142,7 +142,7 @@ class ChatIntegrationTest {
 
         JsonNode event = buyerInbox.poll(5, TimeUnit.SECONDS);
         assertThat(event).isNotNull();
-        assertThat(event.get("type").asText()).isEqualTo("room");
+        assertThat(event.get("type").asString()).isEqualTo("room");
         assertThat(event.get("roomId").asLong()).isEqualTo(roomId);
     }
 
@@ -173,7 +173,7 @@ class ChatIntegrationTest {
 
         ws.send("/app/chat.send", Map.of("roomId", roomId, "content", "끼어들기"));
 
-        assertThat(errors.poll(5, TimeUnit.SECONDS).get("message").asText()).contains("참여한 사람만");
+        assertThat(errors.poll(5, TimeUnit.SECONDS).get("message").asString()).contains("참여한 사람만");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_messages WHERE room_id = ?", Long.class, roomId))
                 .isZero();
     }
@@ -200,7 +200,7 @@ class ChatIntegrationTest {
 
         JsonNode hostRooms = getJson("/api/me/chats", host);
         assertThat(hostRooms).hasSize(1);
-        assertThat(hostRooms.get(0).get("type").asText()).isEqualTo("GROUP");
+        assertThat(hostRooms.get(0).get("type").asString()).isEqualTo("GROUP");
         assertThat(hostRooms.get(0).get("groupBuyId").asLong()).isEqualTo(groupBuyId);
         long roomId = hostRooms.get(0).get("id").asLong();
         assertThat(getJson("/api/me/chats", joiner)).isEmpty();

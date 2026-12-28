@@ -3,15 +3,17 @@ package com.moagwa.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.moagwa.auth.JwtService;
 import com.moagwa.organization.Organization;
 import com.moagwa.organization.OrganizationRepository;
 import com.moagwa.organization.OrganizationType;
+import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
@@ -20,13 +22,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -70,7 +73,7 @@ class AdminApplicationTest {
         JsonNode approved = body(mvc.perform(post("/api/admin/applications/" + id + "/approve")
                 .header("Authorization", operator)).andExpect(status().isOk()));
         assertThat(approved.get("mailSent").asBoolean()).isFalse();
-        String token = approved.get("setupLink").asText().replaceAll(".*token=", "");
+        String token = approved.get("setupLink").asString().replaceAll(".*token=", "");
 
         // 비밀번호 설정 전에는 비활성 계정이라 로그인 불가
         assertThat(activated(loginId)).isFalse();
@@ -112,7 +115,7 @@ class AdminApplicationTest {
     void expiredSetupLinkCannotBeUsedUntilOperatorResendsIt() throws Exception {
         long id = submit("late-" + tag + "@catholic.ac.kr");
         String token = body(mvc.perform(post("/api/admin/applications/" + id + "/approve")
-                .header("Authorization", operator))).get("setupLink").asText().replaceAll(".*token=", "");
+                .header("Authorization", operator))).get("setupLink").asString().replaceAll(".*token=", "");
         jdbc.update("UPDATE admin_applications SET setup_expires_at = now() - interval '1 minute' WHERE id = ?", id);
 
         mvc.perform(post("/api/admin/auth/setup/validate").contentType(MediaType.APPLICATION_JSON)
@@ -125,16 +128,51 @@ class AdminApplicationTest {
         // 운영자가 링크를 다시 보내면 새 링크로 설정 가능
         String newToken = body(mvc.perform(post("/api/admin/applications/" + id + "/resend-setup")
                 .header("Authorization", operator)).andExpect(status().isOk()))
-                .get("setupLink").asText().replaceAll(".*token=", "");
+                .get("setupLink").asString().replaceAll(".*token=", "");
         setup(newToken, PASSWORD).andExpect(status().isNoContent());
         login("late-" + tag, PASSWORD).andExpect(status().isOk());
 
-        // 비밀번호를 정한 계정과 승인 전 신청에는 다시 보낼 수 없음
-        mvc.perform(post("/api/admin/applications/" + id + "/resend-setup").header("Authorization", operator))
-                .andExpect(status().isConflict());
+        // 승인 전 신청에는 보낼 수 없음
         long pending = submit("wait-" + tag + "@catholic.ac.kr");
         mvc.perform(post("/api/admin/applications/" + pending + "/resend-setup").header("Authorization", operator))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void operatorResetLinkReplacesPasswordAndSignsOutEveryDevice() throws Exception {
+        long id = submit("reset-" + tag + "@catholic.ac.kr");
+        setup(token(post("/api/admin/applications/" + id + "/approve")), PASSWORD).andExpect(status().isNoContent());
+        Cookie device = refreshCookie(login("reset-" + tag, PASSWORD));
+
+        String resetToken = token(post("/api/admin/applications/" + id + "/resend-setup"));
+        // 링크만 발급된 동안에는 기존 비밀번호와 로그인 유지
+        login("reset-" + tag, PASSWORD).andExpect(status().isOk());
+        setup(resetToken, "new-council-pass").andExpect(status().isNoContent());
+
+        login("reset-" + tag, PASSWORD).andExpect(status().isUnauthorized());
+        login("reset-" + tag, "new-council-pass").andExpect(status().isOk());
+        refresh(device).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminChangesOwnPasswordAndOnlyCurrentDeviceStaysSignedIn() throws Exception {
+        String loginId = "ops-" + tag;
+        Cookie other = refreshCookie(login(loginId, "pw-1234"));
+
+        changePassword("wrong", "changed-pass-1").andExpect(status().isBadRequest());
+        changePassword("pw-1234", "short").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.newPassword").isNotEmpty());
+        login(loginId, "pw-1234").andExpect(status().isOk());
+
+        ResultActions changed = changePassword("pw-1234", "changed-pass-1").andExpect(status().isNoContent());
+        login(loginId, "pw-1234").andExpect(status().isUnauthorized());
+        login(loginId, "changed-pass-1").andExpect(status().isOk());
+        refresh(other).andExpect(status().isUnauthorized());
+        refresh(refreshCookie(changed)).andExpect(status().isNoContent());
+        // 운영자 권한도 새 세션에 유지
+        mvc.perform(get("/api/admin/applications")
+                        .cookie(changed.andReturn().getResponse().getCookie("moagwa_session")))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -265,6 +303,25 @@ class AdminApplicationTest {
     private ResultActions login(String loginId, String password) throws Exception {
         return mvc.perform(post("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json(Map.of("loginId", loginId, "password", password))));
+    }
+
+    private ResultActions changePassword(String current, String next) throws Exception {
+        return mvc.perform(put("/api/admin/password").header("Authorization", operator)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("currentPassword", current, "newPassword", next))));
+    }
+
+    private ResultActions refresh(Cookie token) throws Exception {
+        return mvc.perform(post("/api/auth/refresh").cookie(token).header("X-Requested-With", "fetch"));
+    }
+
+    private static Cookie refreshCookie(ResultActions result) {
+        return result.andReturn().getResponse().getCookie("moagwa_refresh");
+    }
+
+    private String token(MockHttpServletRequestBuilder request) throws Exception {
+        return body(mvc.perform(request.header("Authorization", operator)).andExpect(status().isOk()))
+                .get("setupLink").asText().replaceAll(".*token=", "");
     }
 
     private JsonNode body(ResultActions result) throws Exception {
