@@ -64,10 +64,10 @@ class PushSenderEventListenerTest {
     }
 
     @Test
-    void 트랜잭션_밖에서_발행한_성적_알림도_발송한다() throws Exception {
-        // PortalGradeSync는 트랜잭션 없이 JdbcTemplate으로 저장한 뒤 PushGradeAlertNotifier로 PushRequested를 발행함
-        context.publishEvent(new PushRequested(List.of(7L), "모아과 성적 알림",
-                "성적이 공개됐어요. 1과목 성적을 확인해 보세요.", "/my"));
+    void 트랜잭션_밖에서_발행한_알림도_발송한다() throws Exception {
+        // 트랜잭션 없이 저장한 뒤 PushRequested를 발행하는 경로도 이벤트가 버려지지 않고 발송됨
+        context.publishEvent(new PushRequested(List.of(7L), "모아과 알림",
+                "새로 확인할 내용이 생겼어요.", "/my"));
 
         verify(messaging).sendEach(anyList());
     }
